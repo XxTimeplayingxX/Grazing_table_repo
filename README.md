@@ -1,11 +1,26 @@
-<div align="center">
+﻿# Grazing Table
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+## Desarrollo local
 
-  <h1>Built with AI Studio</h2>
+Usa Node.js 24 y npm. En una copia nueva, copia `.env.example` a `.env`.
+Si ya existe `.env`, conserva el archivo y actualiza las variables necesarias.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- Configura `SUPABASE_SECRET_KEY` solo en el servidor. Nunca uses el prefijo `VITE_` para un secreto.
+- El cliente conserva la URL y la clave pública del proyecto original. Para migrar, define `SUPABASE_URL` y `VITE_SUPABASE_URL` con la misma URL, y `VITE_SUPABASE_PUBLISHABLE_KEY` con la clave pública del nuevo proyecto.
+- El acceso a los datos requiere un usuario de Supabase Auth y una fila en `profiles` con su `user_id` e `is_active = true`. Todos los perfiles activos tienen acceso a las operaciones de la API. Restringe la edición de perfiles desde Supabase.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```sh
+npm ci
+npm run dev
+```
 
-</div>
+Abre http://localhost:3000. El servidor local monta Express y Vite juntos.
+Para comprobar cambios, ejecuta `npm run lint`, `node --import tsx --test scripts/api-access.test.mjs` y `npm run build`.
+
+## Vercel
+
+1. Importa el repositorio desde GitHub. Usa la raíz del repositorio y el preset Vite. El archivo `vercel.json` configura npm, la salida `dist` y la función Express de `api/index.ts`.
+2. En Settings > Environment Variables, configura `SUPABASE_SECRET_KEY` para producción. Usa credenciales separadas para pruebas. Guarda las variables antes del despliegue y vuelve a desplegar si cambian.
+3. Abre `/api/health` y comprueba que `data.supabase.isConfigured` sea verdadero. Esto confirma que se inicializó el cliente. Comprueba la conexión iniciando sesión con un perfil activo y consultando pedidos.
+
+Si una clave privada aparece en Git, genera otra en Supabase, actualiza los entornos que la usan y revoca la anterior. No envíes archivos de entorno a GitHub.

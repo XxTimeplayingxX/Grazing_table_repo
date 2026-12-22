@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix GRAZING TABLE - Gestión de Pedidos (supabase)",
+  "description": "Aplicación interna para la administración de pedidos, ofertas y estados de Grazing Table.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
