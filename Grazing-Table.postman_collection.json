@@ -1,0 +1,1864 @@
+{
+  "info": {
+    "name": "Grazing Table | API y acceso",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Ejecuta npm run dev. Usa email y password como variables locales de entorno en Postman. Ejecuta la carpeta 01 y luego 02. El inicio guarda accessToken y userId en la colección. Repite al expirar y borra el token antes de compartir. Usa un perfil activo. Para otro proyecto cambia también supabaseUrl y publishableKey. Nunca uses la clave secreta. Las listas guardan el primer ID para consultas si está vacío. Las escrituras requieren allowWrites=true y se omiten por defecto. Verifica los ID antes de modificar datos y utiliza una base de pruebas. Las rutas fuera de /api son para Express local. Las respuestas pueden incluir datos en memoria si falla la consulta remota."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "supabaseUrl",
+      "value": "https://gwmrgdbdrsvugtpwqhdu.supabase.co",
+      "type": "string"
+    },
+    {
+      "key": "publishableKey",
+      "value": "sb_publishable_M2eH91IoB_h3Dm3wGmeZHQ_3zNWj3iE",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "allowWrites",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "offerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "phone",
+      "value": "0900000000",
+      "type": "string"
+    },
+    {
+      "key": "date",
+      "value": "2027-01-15",
+      "type": "string"
+    },
+    {
+      "key": "paymentMethodId",
+      "value": "f87358d3-5cb9-4b6f-af76-a1acb684a178",
+      "type": "string"
+    },
+    {
+      "key": "statusId",
+      "value": "553b3ecf-5dce-4abc-a586-f90dbe11426d",
+      "type": "string"
+    },
+    {
+      "key": "nextStatusId",
+      "value": "7372c615-2c27-42f0-b93f-a022e081dea7",
+      "type": "string"
+    },
+    {
+      "key": "cutoff",
+      "value": "2030-01-14T18:00:00-05:00",
+      "type": "string"
+    },
+    {
+      "key": "delivery",
+      "value": "2030-01-15T12:00:00-05:00",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Estado y autenticación",
+      "item": [
+        {
+          "name": "Estado del servidor",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Supabase configurado\",()=>pm.expect(r.data.supabase.isConfigured).to.equal(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar sesión",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{supabaseUrl}}/auth/v1/token?grant_type=password",
+              "host": [
+                "{{supabaseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "v1",
+                "token"
+              ],
+              "query": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Define email y password localmente. Se guardarán accessToken y userId.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"accessToken\"); pm.collectionVariables.unset(\"userId\");",
+                  "if (!pm.variables.get(\"email\") || !pm.variables.get(\"password\")) throw Error(\"Configura email y password\");",
+                  "pm.request.body.update(JSON.stringify({email:pm.variables.get(\"email\"),password:pm.variables.get(\"password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Sesión válida\",()=>{pm.expect(r.access_token).to.be.a(\"string\").and.not.empty; pm.collectionVariables.set(\"accessToken\",r.access_token); pm.collectionVariables.set(\"userId\",r.user.id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Comprobar perfil activo",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{supabaseUrl}}/rest/v1/profiles?select=user_id,display_name,role,is_active&user_id=eq.{{userId}}",
+              "host": [
+                "{{supabaseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "profiles"
+              ],
+              "query": [
+                {
+                  "key": "select",
+                  "value": "user_id,display_name,role,is_active",
+                  "disabled": false
+                },
+                {
+                  "key": "user_id",
+                  "value": "eq.{{userId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}"
+              }
+            ],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"userId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Perfil activo\",()=>pm.expect(r[0]?.is_active).to.equal(true));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Consultas",
+      "item": [
+        {
+          "name": "Resumen",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{date}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Métodos de pago",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog_items?catalog_type_id=fcdd2a7e-fb91-4b11-8dc3-10b9fae2a300",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog_items"
+              ],
+              "query": [
+                {
+                  "key": "catalog_type_id",
+                  "value": "fcdd2a7e-fb91-4b11-8dc3-10b9fae2a300",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [],
+            "description": "Desmarca el parámetro para consultar todo el catálogo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estados de pedido",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/catalog_items?catalog_type_id=bb89ca10-6cb2-4504-bffb-6ae73cf8cf6f",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "catalog_items"
+              ],
+              "query": [
+                {
+                  "key": "catalog_type_id",
+                  "value": "bb89ca10-6cb2-4504-bffb-6ae73cf8cf6f",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [],
+            "description": "Desmarca el parámetro para consultar todo el catálogo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clientes activos",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Verificar datos de customer\",()=>{if (!r.success) return; pm.expect(r.data).to.be.an(\"array\"); if(!r.data.length || pm.variables.get(\"customerId\")) return;const id=r.data[0].customer_id; pm.expect(id).to.be.a(\"string\").and.not.empty; pm.collectionVariables.set(\"customerId\",id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar cliente por teléfono",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/search?customer_phone={{phone}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "customer_phone",
+                  "value": "{{phone}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [],
+            "description": "También admite phone."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oferta activa",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/offers/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers",
+                "active"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ofertas",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/offers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers"
+              ],
+              "query": [
+                {
+                  "key": "is_active",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "date",
+                  "value": "{{date}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "header": [],
+            "description": "El servidor recibe date pero no lo aplica a la consulta remota."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Verificar datos de offer\",()=>{if (!r.success) return; pm.expect(r.data).to.be.an(\"array\"); if(!r.data.length || pm.variables.get(\"offerId\")) return;const id=r.data[0].offer_id; pm.expect(id).to.be.a(\"string\").and.not.empty; pm.collectionVariables.set(\"offerId\",id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedidos",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "offer_id",
+                  "value": "{{offerId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "active_offer_only",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "offers.is_active",
+                  "value": "eq.true",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "PEDIDO",
+                  "disabled": true
+                },
+                {
+                  "key": "date",
+                  "value": "{{date}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "Prueba",
+                  "disabled": true
+                }
+              ]
+            },
+            "header": [],
+            "description": "La consulta remota solo aplica los filtros de oferta. La oferta activa tiene prioridad."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"offerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Verificar datos de order\",()=>{if (!r.success) return; pm.expect(r.data).to.be.an(\"array\"); if(!r.data.length || pm.variables.get(\"orderId\")) return;const id=r.data[0].order_id; pm.expect(id).to.be.a(\"string\").and.not.empty; pm.collectionVariables.set(\"orderId\",id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalle del pedido",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"orderId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Pedido solicitado\",()=>pm.expect(r.data?.order_id).to.equal(pm.variables.get(\"orderId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cronología del pedido",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/timeline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "timeline"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"orderId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Manual público",
+      "item": [
+        {
+          "name": "Descargar · /api/manual-usuario",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/manual-usuario",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "manual-usuario"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Redirección o descarga del manual\",()=>{pm.expect(pm.response.code).to.be.oneOf([200,302]); if(pm.response.code===302) pm.expect(pm.response.headers.get(\"Location\")).to.include(\".docx\"); else pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"wordprocessingml\");});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Descargar · /api/download/manual",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/download/manual",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "download",
+                "manual"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Redirección o descarga del manual\",()=>{pm.expect(pm.response.code).to.be.oneOf([200,302]); if(pm.response.code===302) pm.expect(pm.response.headers.get(\"Location\")).to.include(\".docx\"); else pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"wordprocessingml\");});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 · Consultas alternativas del historial",
+      "item": [
+        {
+          "name": "Historial por ID",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "history"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"orderId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "/api/order_history",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/order_history?order_id=eq.{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "order_history"
+              ],
+              "query": [
+                {
+                  "key": "order_id",
+                  "value": "eq.{{orderId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"orderId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "/api/order_status_history",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/order_status_history?order_id=eq.{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "order_status_history"
+              ],
+              "query": [
+                {
+                  "key": "order_id",
+                  "value": "eq.{{orderId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"orderId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "/rest/v1/order_history",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/rest/v1/order_history?order_id=eq.{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "order_history"
+              ],
+              "query": [
+                {
+                  "key": "order_id",
+                  "value": "eq.{{orderId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"orderId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "/rest/v1/order_status_history",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/rest/v1/order_status_history?order_id=eq.{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "order_status_history"
+              ],
+              "query": [
+                {
+                  "key": "order_id",
+                  "value": "eq.{{orderId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "",
+                  "for (const k of [\"orderId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 · Escrituras en pruebas · requieren allowWrites=true",
+      "item": [
+        {
+          "name": "Crear cliente",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Usa un teléfono de prueba único.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Cliente\",\n  \"customer_last_name\": \"Prueba\",\n  \"customer_email\": \"prueba@example.com\",\n  \"customer_phone\": \"{{phone}}\",\n  \"sector\": \"Prueba\",\n  \"block\": \"A\",\n  \"house\": \"1\",\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Verificar datos de customer\",()=>{if (!r.success) return; const id=r.data.customer_id; pm.expect(id).to.be.a(\"string\").and.not.empty; pm.collectionVariables.set(\"customerId\",id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar cliente",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"house\": \"2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"customerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear oferta inactiva",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/offers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Tabla de prueba\",\n  \"unit_price\": 4,\n  \"order_cutoff_at\": \"{{cutoff}}\",\n  \"delivery_at\": \"{{delivery}}\",\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Verificar datos de offer\",()=>{if (!r.success) return; const id=r.data.offer_id; pm.expect(id).to.be.a(\"string\").and.not.empty; pm.collectionVariables.set(\"offerId\",id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar oferta",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/api/offers/{{offerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers",
+                "{{offerId}}"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Tabla de prueba actualizada\",\n  \"unit_price\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"offerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activar oferta y desactivar las anteriores",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/offers/{{offerId}}/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers",
+                "{{offerId}}",
+                "activate"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"offerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear pedido",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": \"{{customerId}}\",\n  \"offer_id\": \"{{offerId}}\",\n  \"quantity\": 2,\n  \"unit_price\": 4,\n  \"total_amount\": 8,\n  \"payment_method_id\": \"{{paymentMethodId}}\",\n  \"status_id\": \"{{statusId}}\",\n  \"notes\": \"Prueba de Postman\",\n  \"marketing_opt_in\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"customerId\",\"offerId\",\"paymentMethodId\",\"statusId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Verificar datos de order\",()=>{if (!r.success) return; const id=r.data.order_id; pm.expect(id).to.be.a(\"string\").and.not.empty; pm.collectionVariables.set(\"orderId\",id);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar estado",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"orderId\",\"nextStatusId\",\"userId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desactivar oferta con PATCH",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/api/offers/{{offerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers",
+                "{{offerId}}"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"offerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 · Escrituras alternativas · ejecutar individualmente",
+      "item": [
+        {
+          "name": "Cambiar estado con POST",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "status"
+              ],
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"orderId\",\"nextStatusId\",\"userId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desactivar oferta con POST",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/offers/{{offerId}}/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "offers",
+                "{{offerId}}",
+                "deactivate"
+              ],
+              "query": []
+            },
+            "header": [],
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"offerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar oferta · /offers",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/offers?offer_id=eq.{{offerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "offers"
+              ],
+              "query": [
+                {
+                  "key": "offer_id",
+                  "value": "eq.{{offerId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Tabla de prueba actualizada\",\n  \"unit_price\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"offerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar estado · /orders",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/orders?order_id=eq.{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "order_id",
+                  "value": "eq.{{orderId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"orderId\",\"nextStatusId\",\"userId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar oferta · /rest/v1/offers",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/rest/v1/offers?offer_id=eq.{{offerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "offers"
+              ],
+              "query": [
+                {
+                  "key": "offer_id",
+                  "value": "eq.{{offerId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Tabla de prueba actualizada\",\n  \"unit_price\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"offerId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar estado · /rest/v1/orders",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/rest/v1/orders?order_id=eq.{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "v1",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "order_id",
+                  "value": "eq.{{orderId}}",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\") { console.warn(\"Escritura omitida. Usa allowWrites=true en pruebas.\"); pm.execution.skipRequest(); }",
+                  "",
+                  "for (const k of [\"orderId\",\"nextStatusId\",\"userId\"]) { if (!pm.variables.get(k)) { console.warn(\"Falta \" + k); pm.execution.skipRequest(); } }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Operación correcta\",()=>{pm.expect(r.success, r.error?.message).to.equal(true); pm.expect(r).to.have.property(\"data\");});",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
