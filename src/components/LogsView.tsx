@@ -3,13 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Dropdown } from './Picker';
+import { DatePicker } from './DateTimePicker';
+import { Pagination, usePagination } from './Pagination';
 import React, { useState, useMemo, useEffect } from 'react';
 import { SystemLogItem, Order } from '../types';
 import { useGrazingStore } from '../services/store';
 import {
   Search,
   Filter,
-  Calendar,
   X,
   ArrowRight,
   Clock,
@@ -166,6 +168,8 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
     setSearchReferenceId('');
   };
 
+  const pagination = usePagination(filteredLogs, JSON.stringify([levelFilter, moduleFilter, dateFilter, searchReferenceId]));
+
   return (
     <div className="space-y-8 max-w-6xl mx-auto animate-in fade-in duration-200">
       {/* ENCABEZADO */}
@@ -283,16 +287,13 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
             <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
               Nivel
             </label>
-            <select
-              value={levelFilter}
-              onChange={(e) => setLevelFilter(e.target.value as any)}
-              className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-            >
-              <option value="ALL">Todos los niveles</option>
-              <option value="INFO">INFO</option>
-              <option value="WARNING">WARNING</option>
-              <option value="ERROR">ERROR</option>
-            </select>
+            <Dropdown<typeof levelFilter> label="Nivel" value={levelFilter} onChange={setLevelFilter}
+              options={[
+                { value: 'ALL', label: 'Todos los niveles' },
+                { value: 'INFO', label: 'INFO' },
+                { value: 'WARNING', label: 'WARNING' },
+                { value: 'ERROR', label: 'ERROR' },
+              ]} />
           </div>
 
           {/* 2. Módulo */}
@@ -300,18 +301,8 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
             <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
               Módulo
             </label>
-            <select
-              value={moduleFilter}
-              onChange={(e) => setModuleFilter(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-            >
-              <option value="ALL">Todos los módulos</option>
-              {modules.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            <Dropdown label="Módulo" value={moduleFilter} onChange={setModuleFilter}
+              options={[{ value: 'ALL', label: 'Todos los módulos' }, ...modules.map(m => ({ value: m, label: m }))]} />
           </div>
 
           {/* 3. Fecha */}
@@ -319,15 +310,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
             <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
               Fecha
             </label>
-            <div className="relative">
-              <Calendar className="w-3.5 h-3.5 text-[#A3998E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="date"
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-              />
-            </div>
+            <DatePicker label="Fecha del registro" value={dateFilter} onChange={setDateFilter} />
           </div>
 
           {/* 4. Reference_id */}
@@ -350,7 +333,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
 
         <div className="pt-2 border-t border-[#F2EDE4] flex items-center justify-between text-xs text-[#7A7269]">
           <span>
-            {filteredLogs.length} {filteredLogs.length === 1 ? 'registro mostrado' : 'registros mostrados'}
+            {filteredLogs.length} {filteredLogs.length === 1 ? 'registro' : 'registros'}
           </span>
           <span className="text-[11px] italic">
             Haz clic en cualquier registro para abrir su panel lateral de detalle
@@ -376,8 +359,8 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
             </p>
           </div>
         ) : (
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
+          <div ref={pagination.startRef} className="scroll-mt-24 space-y-3">
+            <div className="overflow-x-auto bg-white border border-[#EAE3D9] rounded-2xl shadow-xs">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAF8F5] border-b border-[#EAE3D9] text-[11px] font-semibold text-[#7A7269] uppercase tracking-wider">
@@ -389,7 +372,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2EDE4] text-xs">
-                  {filteredLogs.map((log, index) => (
+                  {pagination.rows.map((log, index) => (
                     <tr
                       key={index}
                       onClick={() => setSelectedLog(log)}
@@ -424,6 +407,7 @@ export const LogsView: React.FC<LogsViewProps> = ({ onSelectOrder }) => {
                 </tbody>
               </table>
             </div>
+            <Pagination {...pagination.controls} />
           </div>
         )}
       </section>

@@ -4,11 +4,18 @@
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { readAll } from './readAll.js';
+import { hasCustomerId } from '../src/customerResponse.js';
+import { randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
+const offerFields = 'offer_id, offer_code, product_name, description, image_path, unit_price, order_cutoff_at, delivery_at, is_active, created_at';
+
 export interface SupabaseOfferRow {
+  image_path?: string | null;
+  description?: string | null;
   offer_id: string;
   offer_code: string | null;
   product_name: string;
@@ -277,8 +284,6 @@ export class ServerSupabaseClient {
   private url: string = 'https://gwmrgdbdrsvugtpwqhdu.supabase.co';
   private key: string | undefined;
   private inMemoryOrders: SupabaseOrderRow[] = [...OFFICIAL_CONTRACT_ORDERS];
-  private inMemoryOffers: SupabaseOfferRow[] = [...OFFICIAL_OFFERS];
-  private inMemoryCustomers: SupabaseCustomerRow[] = [...OFFICIAL_CUSTOMERS];
 
   constructor() {
     this.init();
@@ -318,14 +323,14 @@ export class ServerSupabaseClient {
     return Boolean(this.client);
   }
 
-  public async checkAccess(token: string): Promise<200 | 401 | 403 | 503> {
+  public async checkAccess(token: string, requireAdmin = false): Promise<200 | 401 | 403 | 503> {
     if (!this.client) return 503;
     const { data, error } = await this.client.auth.getUser(token);
     if (error || !data.user) return 401;
     const profile = await this.client.from('profiles')
-      .select('is_active').eq('user_id', data.user.id).maybeSingle();
+      .select('is_active, role').eq('user_id', data.user.id).maybeSingle();
     if (profile.error) return 503;
-    return profile.data?.is_active === true ? 200 : 403;
+    return profile.data?.is_active === true && (!requireAdmin || profile.data.role === 'ADMIN') ? 200 : 403;
   }
 
   public hasServerSecret(): boolean {
@@ -355,67 +360,45 @@ export class ServerSupabaseClient {
     active_offer_only?: boolean | string;
     'offers.is_active'?: string;
   }): Promise<{ data: SupabaseOrderRow[]; error: string | null }> {
-    if (this.client && this.hasServerSecret()) {
-      try {
-        let query = this.client
-          .from('orders')
-          .select(`
-            order_id,
-            order_code,
-            offer_id,
-            offers!inner(offer_id, offer_code, product_name, is_active),
-            customer_id,
-            customers(customer_id, customer_code, customer_name, customer_last_name, customer_email, customer_phone, sector, block, house),
-            quantity,
-            unit_price,
-            total_amount,
-            payment_method_id,
-            payment_method:catalog_items!orders_payment_method_id_fkey(code, name),
-            status:catalog_items!orders_status_id_fkey(code, name),
-            status_id,
-            notes,
-            created_at,
-            marketing_opt_in
-          `);
+    const client = this.client;
+    if (!client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
+    return readAll<SupabaseOrderRow>((from, to) => {
+      let query = client
+        .from('orders')
+        .select(`
+          order_id,
+          order_code,
+          offer_id,
+          offers!inner(offer_id, offer_code, product_name, is_active),
+          customer_id,
+          customers(customer_id, customer_code, customer_name, customer_last_name, customer_email, customer_phone, sector, block, house),
+          quantity,
+          unit_price,
+          total_amount,
+          payment_method_id,
+          payment_method:catalog_items!orders_payment_method_id_fkey(code, name),
+          status:catalog_items!orders_status_id_fkey(code, name),
+          status_id,
+          notes,
+          created_at,
+          marketing_opt_in
+        `, { count: 'exact' });
 
-        const filterActive =
-          params?.active_offer_only === true ||
-          params?.active_offer_only === 'true' ||
-          params?.['offers.is_active'] === 'eq.true' ||
-          params?.['offers.is_active'] === 'true';
+      const filterActive =
+        params?.active_offer_only === true ||
+        params?.active_offer_only === 'true' ||
+        params?.['offers.is_active'] === 'eq.true' ||
+        params?.['offers.is_active'] === 'true';
 
-        if (filterActive) {
-          query = query.eq('offers.is_active', true);
-        } else if (params?.offer_id && params.offer_id !== 'ALL') {
-          query = query.eq('offer_id', params.offer_id);
-        }
-
-        query = query.order('created_at', { ascending: false });
-
-        const { data, error } = await query;
-
-        if (!error && Array.isArray(data)) {
-          return { data: data as any, error: null };
-        }
-        console.warn('[SupabaseClient] Consulta remota retornó error, usando datos de contrato:', error?.message);
-      } catch (err: any) {
-        console.warn('[SupabaseClient] Excepción en orders remotos:', err?.message);
+      if (filterActive) {
+        query = query.eq('offers.is_active', true);
+      } else if (params?.offer_id && params.offer_id !== 'ALL') {
+        query = query.eq('offer_id', params.offer_id);
       }
-    }
-
-    // Datos de respaldo en memoria si la base remota no responde
-    const filterActive =
-      params?.active_offer_only === true ||
-      params?.active_offer_only === 'true' ||
-      params?.['offers.is_active'] === 'eq.true' ||
-      params?.['offers.is_active'] === 'true';
-
-    let fallback = [...this.inMemoryOrders];
-    if (filterActive) {
-      // La oferta activa actual en Supabase aún no tiene pedidos asignados
-      return { data: [], error: null };
-    }
-    return { data: fallback, error: null };
+      return query.order('created_at', { ascending: false })
+        .order('order_id', { ascending: false }).range(from, to)
+        .overrideTypes<SupabaseOrderRow[], { merge: false }>();
+    });
   }
 
   /**
@@ -684,7 +667,7 @@ export class ServerSupabaseClient {
       try {
         const { data, error } = await this.client
           .from('offers')
-          .select('offer_id, offer_code, product_name, unit_price, order_cutoff_at, delivery_at, is_active, created_at')
+          .select(offerFields)
           .eq('is_active', true)
           .order('created_at', { ascending: false })
           .limit(1)
@@ -710,32 +693,19 @@ export class ServerSupabaseClient {
     data: SupabaseOfferRow[];
     error: string | null;
   }> {
-    if (this.client && this.hasServerSecret()) {
-      try {
-        let query = this.client
-          .from('offers')
-          .select('offer_id, offer_code, product_name, unit_price, order_cutoff_at, delivery_at, is_active, created_at');
+    const client = this.client;
+    if (!client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
+    return readAll<SupabaseOfferRow>((from, to) => {
+      let query = client
+        .from('offers')
+        .select(offerFields, { count: 'exact' });
 
-        if (params?.is_active !== undefined) {
-          query = query.eq('is_active', params.is_active);
-        }
-
-        query = query.order('created_at', { ascending: false });
-        const { data, error } = await query;
-
-        if (!error && Array.isArray(data)) {
-          return { data: data as any, error: null };
-        }
-      } catch (err: any) {
-        console.warn('[SupabaseClient] Error en getOffers remoto:', err?.message);
+      if (params?.is_active !== undefined) {
+        query = query.eq('is_active', params.is_active);
       }
-    }
-
-    let result = [...this.inMemoryOffers];
-    if (params?.is_active !== undefined) {
-      result = result.filter((o) => o.is_active === params.is_active);
-    }
-    return { data: result, error: null };
+      return query.order('created_at', { ascending: false })
+        .order('offer_id', { ascending: false }).range(from, to);
+    });
   }
 
   /**
@@ -744,109 +714,59 @@ export class ServerSupabaseClient {
   public async createOffer(payload: {
     offer_code?: string;
     product_name: string;
+    description?: string;
     unit_price: number;
     order_cutoff_at: string;
     delivery_at: string;
-    is_active?: boolean;
-  }): Promise<{ data: SupabaseOfferRow | null; error: string | null }> {
-    const shouldBeActive = Boolean(payload.is_active);
-
-    if (this.client && this.hasServerSecret()) {
-      try {
-        if (shouldBeActive) {
-          // Desactivar ofertas previas si la nueva es activa
-          await this.client
-            .from('offers')
-            .update({ is_active: false })
-            .eq('is_active', true);
-        }
-
-        const insertPayload: any = {
-          product_name: payload.product_name.trim(),
-          unit_price: Number(payload.unit_price),
-          order_cutoff_at: payload.order_cutoff_at,
-          delivery_at: payload.delivery_at,
-          is_active: shouldBeActive,
-        };
-        if (payload.offer_code && payload.offer_code.trim()) {
-          insertPayload.offer_code = payload.offer_code.trim();
-        }
-
-        const { data, error } = await this.client
-          .from('offers')
-          .insert([insertPayload])
-          .select('offer_id, offer_code, product_name, unit_price, order_cutoff_at, delivery_at, is_active, created_at')
-          .single();
-
-        if (error) {
-          console.error('[SupabaseClient] Error al insertar oferta en Supabase:', error.message);
-          return { data: null, error: error.message };
-        }
-
-        if (data) {
-          if (shouldBeActive) {
-            this.inMemoryOffers.forEach((o) => {
-              o.is_active = false;
-            });
-          }
-          this.inMemoryOffers.unshift(data as any);
-          return { data: data as any, error: null };
-        }
-      } catch (err: any) {
-        console.error('[SupabaseClient] Excepción al crear oferta:', err?.message);
-        return { data: null, error: err?.message || 'Error al crear la oferta en la base de datos' };
+    is_active: boolean;
+  }, image?: Buffer): Promise<{ data: SupabaseOfferRow | null; error: string | null }> {
+    const client = this.client;
+    if (!client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
+    const offer_id = randomUUID();
+    const image_path = image ? `offers/${offer_id}/cover.jpg` : null;
+    if (image && image_path) {
+      const uploaded = await client.storage.from('images').upload(image_path, image, {
+        contentType: 'image/jpeg', upsert: false,
+      });
+      if (uploaded.error || uploaded.data?.path !== image_path) {
+        return { data: null, error: 'No se pudo subir la portada. La oferta no se creó.' };
       }
     }
 
-    return {
-      data: null,
-      error: 'Conexión a la base de datos de Supabase no disponible o no autenticada en el servidor.',
-    };
-  }
-
-  /**
-   * 7. POST /api/offers/:id/activate
-   */
-  public async activateOffer(offerId: string): Promise<{ data: any; error: string | null }> {
-    if (this.client && this.hasServerSecret()) {
-      try {
-        await this.client.from('offers').update({ is_active: false }).neq('offer_id', offerId);
-        const { data, error } = await this.client
-          .from('offers')
-          .update({ is_active: true })
-          .eq('offer_id', offerId)
-          .select('offer_id, offer_code, product_name, unit_price, order_cutoff_at, delivery_at, is_active, created_at')
-          .single();
-
-        if (error) {
-          console.error('[SupabaseClient] Error en activateOffer:', error.message);
-          return { data: null, error: error.message };
-        }
-
-        if (data) {
-          this.inMemoryOffers.forEach((o) => {
-            o.is_active = o.offer_id === offerId;
-          });
-          const found = this.inMemoryOffers.find((o) => o.offer_id === offerId);
-          if (found) Object.assign(found, data);
-          return { data: data as any, error: null };
-        }
-      } catch (err: any) {
-        console.error('[SupabaseClient] Error en activateOffer:', err?.message);
-        return { data: null, error: err?.message || 'Error al activar oferta en la base de datos' };
+    const { data, error, status } = await client.from('offers')
+      .insert({ ...payload, offer_id, image_path, description: payload.description || null })
+      .select(offerFields).single();
+    if (error || data?.offer_id !== offer_id || data.image_path !== image_path) {
+      // Un fallo de red puede ocultar un INSERT confirmado. Solo retirar la
+      // portada recién subida cuando PostgREST rechaza explícitamente el INSERT.
+      if (image_path && error && status >= 400 && status < 500 && status !== 406) {
+        const cleanup = await client.storage.from('images').remove([image_path]);
+        if (cleanup.error) console.warn('No se pudo retirar la portada sin asociar', offer_id);
       }
+      return { data: null, error: error?.message || 'No se pudo confirmar la oferta. Revisa el catálogo antes de reintentar.' };
     }
-
-    return {
-      data: null,
-      error: 'Conexión a la base de datos de Supabase no disponible o no autenticada en el servidor.',
-    };
+    return { data, error: null };
   }
 
-  /**
-   * 8. POST /api/offers/:id/deactivate
-   * PATCH { is_active: false }
-   */
+  public async getOfferImage(offerId: string) {
+    if (!this.client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
+    const { data, error } = await this.client.from('offers').select('image_path')
+      .eq('offer_id', offerId).maybeSingle();
+    if (error) throw new Error('No se pudo consultar la portada.');
+    const path = data?.image_path;
+    if (!path) return null;
+    if (!path.startsWith(`offers/${offerId}/`) || /(?:^|\/)\.{1,2}(?:\/|$)|[\\%?#]/.test(path)) {
+      throw new Error('Ruta de imagen no válida.');
+    }
+    const signed = await this.client.storage.from('images').createSignedUrl(path, 300);
+    if (signed.error || !signed.data?.signedUrl) throw new Error('No se pudo obtener la portada.');
+    return { image_url: signed.data.signedUrl, expires_in: 300 };
+  }
+
+  public async activateOffer(offerId: string) {
+    return this.updateOffer(offerId, { is_active: true });
+  }
+
   public async deactivateOffer(offerId: string): Promise<{ data: any; error: string | null }> {
     return this.updateOffer(offerId, { is_active: false });
   }
@@ -861,6 +781,7 @@ export class ServerSupabaseClient {
     offerId: string,
     updates: {
       product_name?: string;
+      description?: string | null;
       unit_price?: number;
       order_cutoff_at?: string;
       delivery_at?: string;
@@ -869,6 +790,7 @@ export class ServerSupabaseClient {
   ): Promise<{ data: SupabaseOfferRow | null; error: string | null }> {
     // Filtrar estrictamente solo los campos permitidos
     const allowedUpdates: Record<string, any> = {};
+    if (updates.description !== undefined) allowedUpdates.description = updates.description || null;
     if (updates.product_name !== undefined) allowedUpdates.product_name = updates.product_name;
     if (updates.unit_price !== undefined) allowedUpdates.unit_price = Number(updates.unit_price);
     if (updates.order_cutoff_at !== undefined) allowedUpdates.order_cutoff_at = updates.order_cutoff_at;
@@ -881,15 +803,12 @@ export class ServerSupabaseClient {
           .from('offers')
           .update(allowedUpdates)
           .eq('offer_id', offerId)
-          .select('offer_id, offer_code, product_name, unit_price, order_cutoff_at, delivery_at, is_active, created_at')
+          .select(offerFields)
           .single();
 
-        if (!error && data) {
-          const index = this.inMemoryOffers.findIndex((o) => o.offer_id === offerId);
-          if (index !== -1) {
-            this.inMemoryOffers[index] = { ...this.inMemoryOffers[index], ...data };
-          }
-          return { data: data as any, error: null };
+        if (!error && data?.offer_id === offerId &&
+            (updates.is_active === undefined || data.is_active === updates.is_active)) {
+          return { data, error: null };
         }
         if (error) {
           console.warn('[SupabaseClient] Error al actualizar oferta en Supabase:', error.message);
@@ -901,56 +820,33 @@ export class ServerSupabaseClient {
       }
     }
 
-    const index = this.inMemoryOffers.findIndex((o) => o.offer_id === offerId);
-    if (index !== -1) {
-      this.inMemoryOffers[index] = {
-        ...this.inMemoryOffers[index],
-        ...allowedUpdates,
-      };
-      return { data: this.inMemoryOffers[index], error: null };
-    }
-    return { data: null, error: `Oferta ${offerId} no encontrada` };
+    return { data: null, error: 'No se pudo confirmar la actualización de la oferta.' };
   }
 
   /**
    * 9. GET /api/customers
-   * El listado normal debe mostrar únicamente is_active = true
    */
   public async getCustomers(params?: { is_active?: boolean }): Promise<{ data: SupabaseCustomerRow[]; error: string | null }> {
-    const onlyActive = params?.is_active !== undefined ? params.is_active : true;
+    const activeFilter = params?.is_active;
 
-    if (this.client && this.hasServerSecret()) {
-      try {
-        let query = this.client
-          .from('customers')
-          .select('customer_id, customer_code, customer_name, customer_last_name, customer_phone, customer_phone_normalized, created_at, created_by, updated_at, updated_by, sector, block, house, customer_email, is_active');
+    const client = this.client;
+    if (!client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
+    return readAll<SupabaseCustomerRow>((from, to) => {
+      let query = client
+        .from('customers')
+        .select('customer_id, customer_code, customer_name, customer_last_name, customer_phone, customer_phone_normalized, created_at, created_by, updated_at, updated_by, sector, block, house, customer_email, is_active', { count: 'exact' });
 
-        if (onlyActive !== undefined) {
-          query = query.eq('is_active', onlyActive);
-        }
-
-        query = query.order('created_at', { ascending: false });
-
-        const { data, error } = await query;
-
-        if (!error && Array.isArray(data)) {
-          return { data: data as any, error: null };
-        }
-      } catch (err: any) {
-        console.warn('[SupabaseClient] Error en getCustomers remoto:', err?.message);
+      if (activeFilter !== undefined) {
+        query = query.eq('is_active', activeFilter);
       }
-    }
-
-    let result = [...this.inMemoryCustomers];
-    if (onlyActive !== undefined) {
-      result = result.filter((c) => (c.is_active !== undefined ? c.is_active === onlyActive : onlyActive));
-    }
-    return { data: result, error: null };
+      return query.order('created_at', { ascending: false })
+        .order('customer_id', { ascending: false }).range(from, to);
+    });
   }
 
   /**
    * 9b. PATCH /api/customers/:id
-   * Actualiza campos editables del cliente o desactivación (is_active: false)
+   * Actualiza los datos del cliente o su estado de activación.
    */
   public async updateCustomer(
     customerId: string,
@@ -965,11 +861,8 @@ export class ServerSupabaseClient {
           .select('customer_id, customer_code, customer_name, customer_last_name, customer_phone, customer_phone_normalized, created_at, created_by, updated_at, updated_by, sector, block, house, customer_email, is_active')
           .single();
 
-        if (!error && data) {
-          const index = this.inMemoryCustomers.findIndex((c) => c.customer_id === customerId);
-          if (index !== -1) {
-            this.inMemoryCustomers[index] = data as any;
-          }
+        if (!error && hasCustomerId(data) && data.customer_id === customerId &&
+            (updates.is_active === undefined || data.is_active === updates.is_active)) {
           return { data: data as any, error: null };
         }
         if (error) {
@@ -982,17 +875,7 @@ export class ServerSupabaseClient {
       }
     }
 
-    const index = this.inMemoryCustomers.findIndex((c) => c.customer_id === customerId);
-    if (index !== -1) {
-      this.inMemoryCustomers[index] = {
-        ...this.inMemoryCustomers[index],
-        ...updates,
-        updated_at: new Date().toISOString(),
-      };
-      return { data: this.inMemoryCustomers[index], error: null };
-    }
-
-    return { data: null, error: `Cliente con ID ${customerId} no encontrado.` };
+    return { data: null, error: 'No se pudo confirmar la actualización del cliente.' };
   }
 
   /**
@@ -1006,24 +889,14 @@ export class ServerSupabaseClient {
       return { data: [], error: null };
     }
 
-    if (this.client && this.hasServerSecret()) {
-      try {
-        const { data, error } = await this.client
-          .from('customers')
-          .select('customer_id, customer_code, customer_name, customer_last_name, customer_phone, created_at, sector, block, house, customer_email')
-          .eq('customer_phone', cleanPhone);
-
-        if (!error && Array.isArray(data)) {
-          return { data: data as any, error: null };
-        }
-      } catch (err: any) {
-        console.warn('[SupabaseClient] Error en searchCustomerByPhone remoto:', err?.message);
-      }
-    }
-
-    // Búsqueda en memoria con coincidencia exacta de teléfono conservando cero inicial
-    const matches = this.inMemoryCustomers.filter((c) => c.customer_phone === cleanPhone);
-    return { data: matches, error: null };
+    if (!this.client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
+    const { data, error } = await this.client
+      .from('customers')
+      .select('customer_id, customer_code, customer_name, customer_last_name, customer_phone, customer_phone_normalized, created_at, sector, block, house, customer_email, is_active')
+      .eq('customer_phone', cleanPhone)
+      .eq('is_active', true);
+    if (error) return { data: [], error: error.message };
+    return { data, error: null };
   }
 
   /**
@@ -1070,10 +943,10 @@ export class ServerSupabaseClient {
           return { data: null, error: error.message };
         }
 
-        if (data) {
-          this.inMemoryCustomers.unshift(data as any);
-          return { data: data as any, error: null };
+        if (!hasCustomerId(data)) {
+          return { data: null, error: 'No se pudo confirmar el ID del cliente creado. Comprueba el directorio antes de reintentar.' };
         }
+        return { data, error: null };
       } catch (err: any) {
         console.error('[SupabaseClient] Excepción al crear cliente en Supabase:', err?.message);
         return { data: null, error: err?.message || 'Error al crear cliente en la base de datos' };
@@ -1110,6 +983,7 @@ export class ServerSupabaseClient {
   public async getDashboard(params?: { date?: string }): Promise<{
     data: {
       active_offer: SupabaseOfferRow | null;
+      active_offers: SupabaseOfferRow[];
       metrics: {
         total_orders: number;
         total_quantity: number;
@@ -1125,13 +999,15 @@ export class ServerSupabaseClient {
     };
     error: string | null;
   }> {
-    const { data: activeOffer } = await this.getActiveOffer();
+    const { data: activeOffers } = await this.getOffers({ is_active: true });
+    const activeOffer = activeOffers[0] ?? null;
 
     // Si no hay oferta activa en Supabase, el dashboard no debe heredar órdenes ni métricas
     if (!activeOffer) {
       return {
         data: {
           active_offer: null,
+          active_offers: [],
           metrics: {
             total_orders: 0,
             total_quantity: 0,
@@ -1187,6 +1063,7 @@ export class ServerSupabaseClient {
     return {
       data: {
         active_offer: activeOffer,
+        active_offers: activeOffers,
         metrics: {
           total_orders: totalOrders,
           total_quantity: totalQuantity,

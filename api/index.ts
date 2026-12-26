@@ -4,6 +4,7 @@
  */
 
 import express, { Request, Response } from 'express';
+import { parseOfferUpload } from '../server/offerUpload.js';
 import { serverSupabaseClient } from '../server/supabaseClient.js';
 import { nodeAppsScriptClient, BackendResponse } from '../server/apiClient.js';
 
@@ -55,10 +56,12 @@ app.use(['/api', '/rest/v1', '/orders', '/offers', '/customers'], async (req, re
     return;
   }
   try {
-    const status = await serverSupabaseClient.checkAccess(token);
+    const offerWrite = ['POST', 'PATCH'].includes(req.method) &&
+      /^\/(?:api\/|rest\/v1\/)?offers(?:\/|$)/i.test(req.originalUrl.split('?')[0]);
+    const status = await serverSupabaseClient.checkAccess(token, offerWrite);
     if (status === 200) return next();
     res.status(status).json({ success: false, data: null, error: {
-      message: status === 503 ? 'Supabase no está disponible.' : 'Se requiere una sesión con perfil activo.',
+      message: status === 503 ? 'Supabase no está disponible.' : status === 403 && offerWrite ? 'Solo un administrador puede modificar ofertas.' : 'Se requiere una sesión con perfil activo.',
     } });
   } catch {
     res.status(503).json({ success: false, data: null, error: { message: 'No se pudo verificar la sesión.' } });
@@ -194,31 +197,45 @@ app.get('/api/offers', async (req: Request, res: Response) => {
   }
 });
 
-// 7. POST /api/offers - Crear oferta en Supabase
-app.post('/api/offers', async (req: Request, res: Response) => {
+app.get('/api/offers/:id/image', async (req, res) => {
+  try {
+    const data = await serverSupabaseClient.getOfferImage(req.params.id);
+    if (!data) return res.status(404).json({ success: false, data: null, error: { message: 'Oferta sin portada.' } });
+    res.json({ success: true, data, error: null });
+  } catch {
+    res.status(502).json({ success: false, data: null, error: { message: 'No se pudo obtener la portada.' } });
+  }
+});
+
+app.post(['/api/offers', '/api/offers/with-image'], parseOfferUpload, async (req, res) => {
   try {
     const body = req.body || {};
+    const name = String(body.product_name || '').trim();
+    const price = Number(body.unit_price);
+    const cutoff = String(body.order_cutoff_at || '').trim();
+    const delivery = String(body.delivery_at || '').trim();
+    const active = body.is_active ?? true;
+    if (!name || !Number.isFinite(price) || price <= 0 || !(Date.parse(cutoff) < Date.parse(delivery)) ||
+        ![true, false, 'true', 'false'].includes(active) || body.image_path || body.image) {
+      return res.status(400).json({ success: false, data: null, error: {
+        message: 'Verifica el nombre, precio, estado y fechas. El cierre debe ser anterior a la entrega. Adjunta la imagen como archivo.',
+      } });
+    }
     const result = await serverSupabaseClient.createOffer({
-      offer_code: body.offer_code ? String(body.offer_code).trim() : undefined,
-      product_name: String(body.product_name || '').trim(),
-      unit_price: Number(body.unit_price) || 0,
-      order_cutoff_at: String(body.order_cutoff_at || '').trim(),
-      delivery_at: String(body.delivery_at || '').trim(),
-      is_active: body.is_active !== undefined ? Boolean(body.is_active) : true,
+      offer_code: String(body.offer_code || '').trim() || undefined,
+      product_name: name,
+      description: String(body.description || '').trim(),
+      unit_price: price,
+      order_cutoff_at: cutoff,
+      delivery_at: delivery,
+      is_active: active === true || active === 'true',
+    }, res.locals.offerImage);
+    const success = !result.error && Boolean(result.data?.offer_id);
+    res.status(success ? 200 : 400).json({
+      success, data: result.data, error: success ? null : { message: result.error || 'No se pudo crear la oferta.' },
     });
-
-    const isSuccess = !result.error && Boolean(result.data);
-    res.status(isSuccess ? 200 : 400).json({
-      success: isSuccess,
-      data: result.data || null,
-      error: isSuccess ? null : { message: result.error || 'No se pudo crear la oferta en la base de datos' },
-    } satisfies BackendResponse);
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      data: null,
-      error: { message: error?.message || 'Error al crear oferta' },
-    } satisfies BackendResponse);
+  } catch {
+    res.status(500).json({ success: false, data: null, error: { message: 'No se pudo confirmar la oferta. Revisa el catálogo antes de reintentar.' } });
   }
 });
 
@@ -263,6 +280,7 @@ app.patch('/api/offers/:id', async (req: Request, res: Response) => {
     const offerId = req.params.id;
     const body = req.body || {};
     const updates: any = {};
+    if (body.description !== undefined) updates.description = String(body.description || '').trim() || null;
     if (body.product_name !== undefined) updates.product_name = String(body.product_name).trim();
     if (body.unit_price !== undefined) updates.unit_price = Number(body.unit_price);
     if (body.order_cutoff_at !== undefined) updates.order_cutoff_at = String(body.order_cutoff_at).trim();
@@ -297,6 +315,7 @@ app.patch(['/offers', '/rest/v1/offers'], async (req: Request, res: Response) =>
     }
     const body = req.body || {};
     const updates: any = {};
+    if (body.description !== undefined) updates.description = String(body.description || '').trim() || null;
     if (body.product_name !== undefined) updates.product_name = String(body.product_name).trim();
     if (body.unit_price !== undefined) updates.unit_price = Number(body.unit_price);
     if (body.order_cutoff_at !== undefined) updates.order_cutoff_at = String(body.order_cutoff_at).trim();
@@ -319,9 +338,11 @@ app.patch(['/offers', '/rest/v1/offers'], async (req: Request, res: Response) =>
 });
 
 // 9. GET /api/customers - Listar clientes desde Supabase
-app.get('/api/customers', async (_req: Request, res: Response) => {
+app.get('/api/customers', async (req: Request, res: Response) => {
   try {
-    const result = await serverSupabaseClient.getCustomers();
+    const result = await serverSupabaseClient.getCustomers({
+      is_active: req.query.include_inactive === 'true' ? undefined : true,
+    });
     res.json({
       success: !result.error,
       data: result.data || [],

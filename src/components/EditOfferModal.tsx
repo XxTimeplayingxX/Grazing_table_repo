@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { DatePicker, TimePicker } from './DateTimePicker';
 import React, { useState, useEffect } from 'react';
 import { Offer, EditOfferFormData } from '../types';
 import { X, RefreshCw, AlertCircle, Edit3, Clock, Calendar, DollarSign, UtensilsCrossed } from 'lucide-react';
@@ -50,6 +51,7 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const [description, setDescription] = useState('');
   const [productName, setProductName] = useState('');
   const [unitPrice, setUnitPrice] = useState<number | string>(4.00);
   const [cutoffDate, setCutoffDate] = useState('');
@@ -62,6 +64,7 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
 
   useEffect(() => {
     if (open && offer) {
+      setDescription(offer.description ?? '');
       setProductName(offer.product_name || '');
       setUnitPrice(offer.unit_price ?? 4.00);
 
@@ -123,6 +126,7 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
       // Excluye explícitamente: offer_id, created_at, created_by
       const payload: EditOfferFormData = {
         product_name: productName.trim(),
+        description: description.trim(),
         unit_price: priceNum,
         order_cutoff_at,
         delivery_at,
@@ -209,6 +213,12 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
             </div>
           </div>
 
+          <label className="block text-xs font-medium text-[#524B43]">
+            Descripción (opcional)
+            <input type="text" value={description} onChange={e => setDescription(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-sm focus:outline-[#9C4A28]" />
+          </label>
+
           {/* 2. Precio unitario */}
           <div>
             <label className="block text-xs font-semibold text-[#524B43] mb-1">
@@ -238,23 +248,11 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Fecha</label>
-                <input
-                  type="date"
-                  required
-                  value={cutoffDate}
-                  onChange={(e) => setCutoffDate(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <DatePicker required label="Fecha de cierre" value={cutoffDate} onChange={setCutoffDate} />
               </div>
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Hora (Ecuador)</label>
-                <input
-                  type="time"
-                  required
-                  value={cutoffTime}
-                  onChange={(e) => setCutoffTime(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <TimePicker label="Hora de cierre" value={cutoffTime} onChange={setCutoffTime} />
               </div>
             </div>
           </div>
@@ -268,23 +266,11 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Fecha</label>
-                <input
-                  type="date"
-                  required
-                  value={deliveryDate}
-                  onChange={(e) => setDeliveryDate(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <DatePicker required label="Fecha de entrega" value={deliveryDate} onChange={setDeliveryDate} />
               </div>
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Hora (Ecuador)</label>
-                <input
-                  type="time"
-                  required
-                  value={deliveryTime}
-                  onChange={(e) => setDeliveryTime(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <TimePicker label="Hora de entrega" value={deliveryTime} onChange={setDeliveryTime} />
               </div>
             </div>
           </div>

@@ -1,6 +1,6 @@
 # GRAZING TABLE — Documentación de API y Postman
 
-**Actualizado:** 25/12/2026 · **83 solicitudes** · Rama `feature/dev-dsanchez`
+**Actualizado:** 25/12/2026 · **85 solicitudes** · Rama `feature/dev-dsanchez`
 
 > Importar [Grazing-Table.postman_collection.json](Grazing-Table.postman_collection.json). Versión navegable: [DOCUMENTACION_API.html](DOCUMENTACION_API.html) (descargar y abrir en el navegador).
 
@@ -12,7 +12,7 @@ La colección anterior tenía 34 solicitudes. Se revisó api/index.ts y server/s
 
 ### Capas y autenticación
 
-Express: baseUrl (por defecto http://localhost:3000), Bearer accessToken y perfil activo. Health y manual son públicos. El proxy usa una clave privilegiada de servidor: comprobar perfil no equivale a comprobar rol. Supabase Auth: supabaseUrl, apikey publishableKey, credenciales locales; PostgREST/RPC/Storage: apikey + Bearer JWT del usuario. Los nuevos endpoints aplican las políticas de RLS. Una clave secreta/service_role no es necesaria ni debe usarse en Postman.
+Express: baseUrl (por defecto http://localhost:3000), Bearer accessToken y perfil activo. Health y manual son públicos. El proxy usa una clave de servidor y exige ADMIN para escribir ofertas. Supabase Auth: supabaseUrl, apikey publishableKey, credenciales locales; PostgREST/RPC/Storage: apikey + Bearer JWT del usuario. Los nuevos endpoints aplican las políticas de RLS. Una clave secreta/service_role no es necesaria ni debe usarse en Postman.
 
 ### Configuración de Postman
 
@@ -20,7 +20,7 @@ Importar Grazing-Table.postman_collection.json. Crear y seleccionar un Environme
 
 ### Escrituras seguras
 
-Todos los cambios de negocio están bloqueados por defecto. Para pruebas aisladas: definir allowWrites=true y confirmWriteTarget EXACTAMENTE igual a baseUrl o supabaseUrl de pruebas, según carpeta. Para cambiar de capa, cambiar esta confirmación. Revisar IDs test*; nunca usar clientes ni ofertas reales. No ejecutar toda la colección con escrituras habilitadas: contiene alternativas, activación legado que desactiva otras, pagos y cancelaciones. El bloqueo es preventivo en Postman, no reemplaza RLS ni autorización. Volver a allowWrites=false. La colección no selecciona automáticamente el primer registro real.
+Todos los cambios de negocio están bloqueados por defecto. Para pruebas aisladas: definir allowWrites=true y confirmWriteTarget EXACTAMENTE igual a baseUrl o supabaseUrl de pruebas, según carpeta. Para cambiar de capa, cambiar esta confirmación. Revisar IDs test*; nunca usar clientes ni ofertas reales. No ejecutar toda la colección con escrituras habilitadas: contiene alternativas, pagos y cancelaciones. El bloqueo es preventivo en Postman, no reemplaza RLS ni autorización. Volver a allowWrites=false. La colección no selecciona automáticamente el primer registro real.
 
 ### Orden recomendado de pruebas
 
@@ -32,7 +32,7 @@ Las variables baseUrl y supabaseUrl están preconfiguradas; modificar para sandb
 
 ### Diferencias detectadas
 
-Express no está completamente alineado con v2: getOrders usa offers!inner y no incluye cabeceras v2 sin offer_id; los filtros date/status/search no son implementados allí; active_offer_only prevalece sobre offer_id. Dashboard calcula solo con datos legados y date por prefijo UTC, sin filtro por oferta real. getOffers recibe date pero no lo usa y omite image_path/description. getActiveOffer devuelve una sola. createOffer/activateOffer desactivan otras ofertas. getCatalogItems usa constantes. POST /api/orders usa Number(unit_price)||4, ignora discount_reason/items y no permite cortesía de $0. PATCH de pedidos solamente cambia estado. /api/order_history y /rest/v1/order_history en Express leen order_status_history, no la nueva auditoría. Algunas lecturas caen a datos en memoria, incluso con success:true. No existe proxy Express para cobros, RPC v2 ni Storage todavía. No se modifica código de aplicación en esta entrega.
+Express no está completamente alineado con v2: getOrders usa offers!inner y no incluye cabeceras v2 sin offer_id; los filtros date/status/search no son implementados allí; active_offer_only prevalece sobre offer_id. Dashboard calcula solo con datos legados y date por prefijo UTC, sin filtro por oferta real. getOffers incluye image_path y description. El filtro date sigue sin aplicarse. GET /api/offers/active conserva una sola oferta por compatibilidad. Para obtener todas, usa GET /api/offers?is_active=true. Crear o activar una oferta conserva las demás. getCatalogItems usa constantes. POST /api/orders usa Number(unit_price)||4, ignora discount_reason/items y no permite cortesía de $0. PATCH de pedidos solamente cambia estado. /api/order_history y /rest/v1/order_history en Express leen order_status_history, no la nueva auditoría. Algunas lecturas caen a datos en memoria, incluso con success:true. Express gestiona las portadas de ofertas. Los cobros y RPC v2 siguen en Supabase.
 
 ### Contrato de respuestas
 
@@ -79,6 +79,8 @@ Contratos contrastados con archivos de repositorio y metadatos/funciones/políti
 - 11 · Supabase — auditoría real: 6 solicitudes
 
 - 12 · Supabase — Storage privado: 4 solicitudes
+
+- 13 · Express — ofertas con portada: 2 solicitudes
 
 ## Referencia de endpoints por carpeta
 
@@ -139,7 +141,7 @@ Confirma perfil propio, rol e is_active. El servidor Express requiere perfil act
 - **Efecto:** Consulta / sesión / URL temporal  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
-Resumen de la oferta activa, métricas y hasta cinco pedidos recientes. Solo modelo antiguo; puede omitir pedidos v2.
+Incluye active_offers, active_offer por compatibilidad, métricas y hasta cinco pedidos recientes. Solo modelo antiguo; puede omitir pedidos v2.
 
 #### Resumen por fecha
 
@@ -238,7 +240,7 @@ Lista ofertas; el parámetro date está aceptado en Express pero no se aplica en
 - **Efecto:** Consulta / sesión / URL temporal  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
-Lista ofertas activas, sin asumir que solo hay una.
+Devuelve todas las ofertas activas, con description e image_path. Usa la carpeta 13 para consultar la portada.
 
 #### Pedidos
 
@@ -453,11 +455,11 @@ Body (`Content-Type: application/json`):
 - **Método y URL:** `POST {{baseUrl}}/api/offers`
 
 - **Capa:** Express  
-- **Acceso:** Sesión con perfil activo (el proxy no distingue roles)  
+- **Acceso:** ADMIN
 - **Efecto:** Escritura real — solo pruebas  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
-Crea oferta de prueba. Si se envía is_active=true el servicio desactiva otras ofertas; usar false para no alterar la operación.
+Crea una oferta sin portada. Activarla conserva las demás ofertas activas.
 
 Body (`Content-Type: application/json`):
 
@@ -478,11 +480,11 @@ Body (`Content-Type: application/json`):
 - **Método y URL:** `PATCH {{baseUrl}}/api/offers/{{testOfferId}}`
 
 - **Capa:** Express  
-- **Acceso:** Sesión con perfil activo (el proxy no distingue roles)  
+- **Acceso:** ADMIN
 - **Efecto:** Escritura real — solo pruebas  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
-Permite product_name, unit_price, order_cutoff_at, delivery_at, is_active; NO image_path ni description.
+Permite product_name, description, unit_price, order_cutoff_at, delivery_at e is_active. La portada se adjunta al crear.
 
 Body (`Content-Type: application/json`):
 
@@ -495,16 +497,16 @@ Body (`Content-Type: application/json`):
 
 ```
 
-#### Activar oferta y desactivar anteriores
+#### Activar oferta sin desactivar las demás
 
 - **Método y URL:** `POST {{baseUrl}}/api/offers/{{testOfferId}}/activate`
 
 - **Capa:** Express  
-- **Acceso:** Sesión con perfil activo (el proxy no distingue roles)  
+- **Acceso:** ADMIN
 - **Efecto:** Escritura real — solo pruebas  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
-Comportamiento legado: desactiva todas las otras ofertas. Riesgo alto; solo sandbox, no usar para múltiples ofertas.
+Activa solo testOfferId y conserva las demás ofertas activas.
 
 #### Crear pedido de un producto
 
@@ -562,7 +564,7 @@ Body (`Content-Type: application/json`):
 - **Método y URL:** `PATCH {{baseUrl}}/api/offers/{{testOfferId}}`
 
 - **Capa:** Express  
-- **Acceso:** Sesión con perfil activo (el proxy no distingue roles)  
+- **Acceso:** ADMIN
 - **Efecto:** Escritura real — solo pruebas  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
@@ -607,7 +609,7 @@ Body (`Content-Type: application/json`):
 - **Método y URL:** `POST {{baseUrl}}/api/offers/{{testOfferId}}/deactivate`
 
 - **Capa:** Express  
-- **Acceso:** Sesión con perfil activo (el proxy no distingue roles)  
+- **Acceso:** ADMIN
 - **Efecto:** Escritura real — solo pruebas  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
@@ -618,11 +620,11 @@ Alias para desactivar.
 - **Método y URL:** `PATCH {{baseUrl}}/offers?offer_id=eq.{{testOfferId}}`
 
 - **Capa:** Express  
-- **Acceso:** Sesión con perfil activo (el proxy no distingue roles)  
+- **Acceso:** ADMIN
 - **Efecto:** Escritura real — solo pruebas  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
-Alias Express de edición; no acepta image_path ni description.
+Alias de edición. Admite description y conserva image_path.
 
 Body (`Content-Type: application/json`):
 
@@ -640,11 +642,11 @@ Body (`Content-Type: application/json`):
 - **Método y URL:** `PATCH {{baseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}`
 
 - **Capa:** Express  
-- **Acceso:** Sesión con perfil activo (el proxy no distingue roles)  
+- **Acceso:** ADMIN
 - **Efecto:** Escritura real — solo pruebas  
 - **Respuesta:** 200 • {success,data,error}; success debe ser true.
 
-Alias Express de edición; no acepta image_path ni description.
+Alias de edición. Admite description y conserva image_path.
 
 Body (`Content-Type: application/json`):
 
@@ -1423,6 +1425,22 @@ Body (`Content-Type: application/json`):
 }
 
 ```
+
+### 13 · Express — ofertas con portada
+
+#### Crear oferta con portada JPEG
+
+`POST {{baseUrl}}/api/offers/with-image`
+
+ADMIN. En Body > form-data, selecciona un archivo local en image (.jpg o .jpeg, máximo 4 MB y 24 MP). Postman genera Content-Type. Define cutoff y delivery en formato ISO. Crea una oferta activa sin desactivar otras. Guarda testOfferId e imagePath en el entorno. Solo pruebas con allowWrites=true y confirmWriteTarget igual a baseUrl.
+
+Campos de texto: product_name, description, unit_price, order_cutoff_at, delivery_at, is_active. Archivo: image. offer_code es opcional.
+
+#### Obtener enlace temporal de portada
+
+`GET {{baseUrl}}/api/offers/{{testOfferId}}/image`
+
+Perfil activo. Usa testOfferId de la creación anterior. Devuelve data.image_url durante 300 segundos. No compartas ni guardes el enlace. Sin portada devuelve 404.
 
 ## Fuentes verificadas
 

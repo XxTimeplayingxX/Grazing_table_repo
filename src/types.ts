@@ -44,6 +44,10 @@ export interface OfferMetrics {
  */
 export interface Offer {
   offer_id: string;
+  description?: string | null;
+  image_path?: string | null;
+  image_url?: string | null;
+  image_urls?: string[] | null;
   offer_code?: string | null;
   product_name: string;
   unit_price: number;
@@ -55,6 +59,7 @@ export interface Offer {
 }
 
 export interface EditOfferFormData {
+  description?: string;
   product_name: string;
   unit_price: number;
   order_cutoff_at: string;

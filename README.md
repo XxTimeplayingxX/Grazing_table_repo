@@ -7,7 +7,7 @@ Si ya existe `.env`, conserva el archivo y actualiza las variables necesarias.
 
 - Configura `SUPABASE_SECRET_KEY` solo en el servidor. Nunca uses el prefijo `VITE_` para un secreto.
 - El cliente conserva la URL y la clave pública del proyecto original. Para migrar, define `SUPABASE_URL` y `VITE_SUPABASE_URL` con la misma URL, y `VITE_SUPABASE_PUBLISHABLE_KEY` con la clave pública del nuevo proyecto.
-- El acceso a los datos requiere un usuario de Supabase Auth y una fila en `profiles` con su `user_id` e `is_active = true`. Todos los perfiles activos tienen acceso a las operaciones de la API. Restringe la edición de perfiles desde Supabase.
+- El acceso a los datos requiere un usuario de Supabase Auth y una fila en `profiles` con su `user_id` e `is_active = true`. Los perfiles activos pueden consultar las ofertas y sus portadas. Crear, editar, activar y desactivar ofertas requiere el rol ADMIN. Restringe la edición de perfiles desde Supabase.
 
 ```sh
 npm ci

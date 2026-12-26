@@ -13,13 +13,14 @@ interface ScreenSkeletonProps {
 export const ScreenSkeleton: React.FC<ScreenSkeletonProps> = ({ type }) => {
   return (
     <div className="space-y-6 animate-pulse" aria-busy="true" aria-live="polite">
-      {/* Banner de estado con texto exacto requerido */}
+      {type === 'orders' ? <span className="sr-only">Cargando pedidos</span> : (
       <div className="flex items-center justify-center gap-2.5 py-3.5 px-4 bg-white border border-[#EAE3D9] rounded-2xl shadow-2xs">
         <Loader2 className="w-4 h-4 text-[#9C4A28] animate-spin" />
         <span className="text-xs font-semibold text-[#524B43] tracking-wide">
           Trayendo datos del servidor
         </span>
       </div>
+      )}
 
       {type === 'orders' && (
         <div className="space-y-4">

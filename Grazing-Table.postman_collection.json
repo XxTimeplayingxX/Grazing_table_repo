@@ -357,7 +357,7 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/dashboard",
-            "description": "Resumen de la oferta activa, métricas y hasta cinco pedidos recientes. Solo modelo antiguo; puede omitir pedidos v2.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+            "description": "Incluye active_offers, active_offer por compatibilidad, métricas y hasta cinco pedidos recientes. Solo modelo antiguo; puede omitir pedidos v2.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
           },
           "event": [
             {
@@ -380,7 +380,8 @@
                 "exec": [
                   "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
                   "const r=pm.response.json();",
-                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Listado de ofertas activas\", () => pm.expect(r.data.active_offers).to.be.an(\"array\"));"
                 ]
               }
             }
@@ -417,7 +418,8 @@
                 "exec": [
                   "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
                   "const r=pm.response.json();",
-                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Listado de ofertas activas\", () => pm.expect(r.data.active_offers).to.be.an(\"array\"));"
                 ]
               }
             }
@@ -685,7 +687,7 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/offers?is_active=true",
-            "description": "Lista ofertas activas, sin asumir que solo hay una.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+            "description": "Devuelve todas las ofertas activas, con description e image_path. Usa la carpeta 13 para consultar la portada.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
           },
           "event": [
             {
@@ -708,7 +710,8 @@
                 "exec": [
                   "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
                   "const r=pm.response.json();",
-                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Todas las ofertas están activas\", () => { pm.expect(r.data).to.be.an(\"array\"); for(const o of r.data){pm.expect(o.is_active).to.equal(true);pm.expect(o).to.include.keys(\"offer_id\",\"image_path\",\"description\");} });"
                 ]
               }
             }
@@ -1321,10 +1324,10 @@
               }
             ],
             "url": "{{baseUrl}}/api/offers",
-            "description": "Crea oferta de prueba. Si se envía is_active=true el servicio desactiva otras ofertas; usar false para no alterar la operación.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "description": "Crea una oferta sin portada. Activarla conserva las demás ofertas activas.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_name\": \"Oferta de prueba\",\n  \"unit_price\": 4,\n  \"order_cutoff_at\": \"{{cutoff}}\",\n  \"delivery_at\": \"{{delivery}}\",\n  \"is_active\": false\n}",
+              "raw": "{\n  \"product_name\": \"Oferta de prueba\",\n  \"unit_price\": 4,\n  \"order_cutoff_at\": \"{{cutoff}}\",\n  \"delivery_at\": \"{{delivery}}\",\n  \"is_active\": false,\n  \"description\": \"Oferta de prueba sin portada\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1376,10 +1379,10 @@
               }
             ],
             "url": "{{baseUrl}}/api/offers/{{testOfferId}}",
-            "description": "Permite product_name, unit_price, order_cutoff_at, delivery_at, is_active; NO image_path ni description.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "description": "Permite product_name, description, unit_price, order_cutoff_at, delivery_at e is_active. La portada se adjunta al crear.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_name\": \"Oferta de prueba actualizada\",\n  \"unit_price\": 4\n}",
+              "raw": "{\n  \"product_name\": \"Oferta de prueba actualizada\",\n  \"unit_price\": 4,\n  \"description\": \"Oferta de prueba sin portada\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1418,12 +1421,12 @@
           "response": []
         },
         {
-          "name": "Activar oferta y desactivar anteriores",
+          "name": "Activar oferta sin desactivar las demás",
           "request": {
             "method": "POST",
             "header": [],
             "url": "{{baseUrl}}/api/offers/{{testOfferId}}/activate",
-            "description": "Comportamiento legado: desactiva todas las otras ofertas. Riesgo alto; solo sandbox, no usar para múltiples ofertas.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID."
+            "description": "Activa solo testOfferId y conserva las demás ofertas activas.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID."
           },
           "event": [
             {
@@ -1579,7 +1582,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/offers/{{testOfferId}}",
-            "description": "Desactivación lógica de oferta.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "description": "Desactivación lógica de oferta.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"is_active\": false\n}",
@@ -1687,7 +1690,7 @@
             "method": "POST",
             "header": [],
             "url": "{{baseUrl}}/api/offers/{{testOfferId}}/deactivate",
-            "description": "Alias para desactivar.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID."
+            "description": "Alias para desactivar.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID."
           },
           "event": [
             {
@@ -1731,7 +1734,7 @@
               }
             ],
             "url": "{{baseUrl}}/offers?offer_id=eq.{{testOfferId}}",
-            "description": "Alias Express de edición; no acepta image_path ni description.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "description": "Alias de edición. Admite description y conserva image_path.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"product_name\": \"Oferta prueba actualizada\",\n  \"unit_price\": 4\n}",
@@ -1784,7 +1787,7 @@
               }
             ],
             "url": "{{baseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}",
-            "description": "Alias Express de edición; no acepta image_path ni description.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "description": "Alias de edición. Admite description y conserva image_path.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"product_name\": \"Oferta prueba actualizada\",\n  \"unit_price\": 4\n}",
@@ -4168,6 +4171,130 @@
                   "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
                   "const r=pm.response.json();",
                   "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13 · Express — ofertas con portada",
+      "description": "Carga y lectura de una portada JPEG con sesión de usuario.",
+      "item": [
+        {
+          "name": "Crear oferta con portada JPEG",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers/with-image",
+            "description": "ADMIN. En Body > form-data, selecciona un archivo local en image (.jpg o .jpeg, máximo 4 MB y 24 MP). Postman genera Content-Type. Define cutoff y delivery en formato ISO. Crea una oferta activa sin desactivar otras. Guarda testOfferId e imagePath en el entorno. Solo pruebas con allowWrites=true y confirmWriteTarget igual a baseUrl.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "product_name",
+                  "value": "Tarta de prueba",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Frutos rojos",
+                  "type": "text"
+                },
+                {
+                  "key": "unit_price",
+                  "value": "4",
+                  "type": "text"
+                },
+                {
+                  "key": "order_cutoff_at",
+                  "value": "{{cutoff}}",
+                  "type": "text"
+                },
+                {
+                  "key": "delivery_at",
+                  "value": "{{delivery}}",
+                  "type": "text"
+                },
+                {
+                  "key": "is_active",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"cutoff\",",
+                  "  \"delivery\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Portada vinculada\",()=>{pm.expect(r.data.offer_id).to.be.a(\"string\").and.not.empty;pm.expect(r.data.image_path).to.equal(\"offers/\"+r.data.offer_id+\"/cover.jpg\");pm.expect(r.data.is_active).to.equal(true);pm.expect(r.data.description).to.equal(\"Frutos rojos\");if(pm.response.code===200 && r.success){pm.environment.set(\"testOfferId\",r.data.offer_id);pm.environment.set(\"imagePath\",r.data.image_path);}});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Obtener enlace temporal de portada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers/{{testOfferId}}/image",
+            "description": "Perfil activo. Usa testOfferId de la creación anterior. Devuelve data.image_url durante 300 segundos. No compartas ni guardes el enlace. Sin portada devuelve 404."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Portada privada\",()=>{pm.expect(r.data.image_url).to.be.a(\"string\").and.not.empty;pm.expect(r.data.expires_in).to.equal(300);});"
                 ]
               }
             }

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Dropdown } from './Picker';
 import React, { useState, useEffect } from 'react';
 import {
   Order,
@@ -344,14 +345,9 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-medium text-[#524B43] mb-1">Método de Pago</label>
-                  <select
-                    value={formData.payment_method}
-                    onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#DDD5C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                  >
-                    <option value="Transferencia">Transferencia</option>
-                    <option value="Efectivo">Efectivo</option>
-                  </select>
+                  <Dropdown label="Método de pago" value={formData.payment_method}
+                    onChange={payment_method => setFormData({ ...formData, payment_method })}
+                    options={['Transferencia', 'Efectivo'].map(value => ({ value, label: value }))} />
                 </div>
               </div>
 

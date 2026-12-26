@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { OfferImages } from './OfferImages';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   ActiveTab,
@@ -41,6 +42,7 @@ interface DashboardMetrics {
 
 interface DashboardData {
   active_offer: Offer | null;
+  active_offers?: Offer[];
   metrics: DashboardMetrics;
   latest_orders: Order[];
 }
@@ -115,7 +117,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     fetchDashboardData();
   }, [fetchDashboardData, refreshTrigger]);
 
-  const activeOffer = dashboardData?.active_offer;
+  const activeOffers = dashboardData?.active_offers ??
+    (dashboardData?.active_offer ? [dashboardData.active_offer] : []);
   const metrics = dashboardData?.metrics;
 
   const latestOrders = useMemo(() => {
@@ -200,7 +203,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* ESTADO 3: CARGA EXITOSA */}
       {!loading && !error && dashboardData && (
         <>
-          {!activeOffer ? (
+          {!activeOffers.length ? (
             /* CUANDO NO HAY OFERTA ACTIVA: Mensaje claro y sin secciones de métricas u órdenes vacías */
             <div className="bg-white border border-dashed border-[#DDD5C7] rounded-2xl p-10 sm:p-14 text-center space-y-4 shadow-xs animate-in fade-in duration-200">
               <div className="w-12 h-12 rounded-full bg-[#FAF4ED] text-[#9C4A28] flex items-center justify-center mx-auto">
@@ -228,52 +231,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* OFERTA ACTIVA */}
               <section className="space-y-3">
                 <div className="text-xs font-semibold text-[#9C4A28] uppercase tracking-wider">
-                  Oferta Activa
+                  Ofertas activas ({activeOffers.length})
                 </div>
-
-                <div className="bg-white border border-[#EAE3D9] rounded-2xl p-6 sm:p-8 shadow-xs hover:border-[#DDD5C7] transition-all">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#9C4A28] bg-[#FBF5F0] px-2.5 py-1 rounded-md border border-[#F3E5D8]">
-                      Oferta activa
-                    </span>
-                    <span className="font-mono text-xs text-[#7A7269]">
-                      ID: {activeOffer.offer_id}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col md:flex-row md:items-baseline justify-between gap-4 pt-1">
-                    <div>
-                      <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#231F1C] text-balance">
-                        {activeOffer.product_name}
-                      </h2>
-                      <div className="mt-2">
-                        <span className="font-mono text-3xl font-bold text-[#231F1C] tabular-nums">
-                          ${Number(activeOffer.unit_price).toFixed(2)}
-                        </span>
+                <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))' }}>
+                  {activeOffers.map(offer => (
+                    <article key={offer.offer_id} className="rounded-2xl border border-[#EAE3D9] bg-white p-5 space-y-3 shadow-xs">
+                      <OfferImages offer={offer} />
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h2 className="font-serif text-xl font-bold text-[#231F1C] wrap-anywhere">{offer.product_name}</h2>
+                        <span className="font-mono font-bold text-lg text-[#9C4A28]">${Number(offer.unit_price).toFixed(2)}</span>
                       </div>
-                    </div>
-
-                    <div className="space-y-2 pt-2 md:pt-0 text-sm text-[#524B43] border-t md:border-t-0 md:border-l border-[#F2EDE4] md:pl-8">
-                      <div className="flex items-center gap-2">
-                        <Clock className="w-4 h-4 text-[#9C4A28] shrink-0" />
-                        <span>
-                          Pedidos hasta:{' '}
-                          <strong className="font-mono font-medium text-[#231F1C]">
-                            {formatEcuadorDateTime(activeOffer.order_cutoff_at)}
-                          </strong>
-                        </span>
+                      {offer.description && <p className="text-sm text-[#65594E] wrap-anywhere">{offer.description}</p>}
+                      <div className="space-y-2 border-t border-[#F2EDE4] pt-3 text-xs text-[#524B43]">
+                        <p className="flex items-center gap-2">
+                          <Clock size={15} className="text-[#9C4A28] shrink-0" />
+                          Pedidos hasta {formatEcuadorDateTime(offer.order_cutoff_at)}
+                        </p>
+                        <p className="flex items-center gap-2">
+                          <Calendar size={15} className="text-[#9C4A28] shrink-0" />
+                          Entrega {formatEcuadorDateTime(offer.delivery_at)}
+                        </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-4 h-4 text-[#9C4A28] shrink-0" />
-                        <span>
-                          Entrega:{' '}
-                          <strong className="font-mono font-medium text-[#231F1C]">
-                            {formatEcuadorDateTime(activeOffer.delivery_at)}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                    </article>
+                  ))}
                 </div>
               </section>
 

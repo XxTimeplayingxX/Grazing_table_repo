@@ -5,6 +5,7 @@
 
 import { Order, OrderStatus, Offer, Customer, CatalogItem } from '../types';
 
+import { readApiResponse, readCustomerResponse } from './readApiResponse';
 import { getSupabaseBrowserClient } from './supabaseBrowserClient';
 
 async function apiFetch(path: string, options: RequestInit) {
@@ -37,7 +38,7 @@ export const frontendApiClient = {
     const res = await apiFetch('/api/health', {
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -53,7 +54,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -78,7 +79,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -89,7 +90,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -114,7 +115,7 @@ export const frontendApiClient = {
       },
       body: JSON.stringify(orderPayload),
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -147,7 +148,7 @@ export const frontendApiClient = {
         changed_by: changedBy || 'INTERNAL_APP',
       }),
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -159,7 +160,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -170,7 +171,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -184,7 +185,7 @@ export const frontendApiClient = {
     const res = await apiFetch(`/api/offers${queryString}`, {
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -193,20 +194,36 @@ export const frontendApiClient = {
   async createOffer(offerData: {
     offer_code?: string;
     product_name: string;
+    description?: string;
     unit_price: number;
     order_cutoff_at: string;
     delivery_at: string;
     is_active?: boolean;
-  }): Promise<ApiResponse<Offer>> {
-    const res = await apiFetch('/api/offers', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify(offerData),
-    });
-    return res.json();
+  }, image?: File | null): Promise<ApiResponse<Offer>> {
+    let body: FormData | string;
+    const headers = new Headers({ Accept: 'application/json' });
+    if (image) {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(offerData)) {
+        if (value !== undefined) form.append(key, String(value));
+      }
+      form.append('image', image);
+      body = form;
+    } else {
+      headers.set('Content-Type', 'application/json');
+      body = JSON.stringify(offerData);
+    }
+    const res = await apiFetch(image ? '/api/offers/with-image' : '/api/offers', { method: 'POST', headers, body });
+    const result = await readApiResponse<Offer>(res);
+    if (!result.data?.offer_id || (image && !result.data.image_path)) {
+      throw new Error('No se pudo confirmar la oferta y su portada. Revisa el catálogo antes de reintentar.');
+    }
+    return result;
+  },
+
+  async getOfferImage(offerId: string) {
+    const res = await apiFetch(`/api/offers/${encodeURIComponent(offerId)}/image`, { cache: 'no-store' });
+    return readApiResponse<{ image_url: string; expires_in: number }>(res);
   },
 
   /**
@@ -217,6 +234,7 @@ export const frontendApiClient = {
     offerId: string,
     data: {
       product_name?: string;
+      description?: string;
       unit_price?: number;
       order_cutoff_at?: string;
       delivery_at?: string;
@@ -231,7 +249,7 @@ export const frontendApiClient = {
       },
       body: JSON.stringify(data),
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -246,7 +264,7 @@ export const frontendApiClient = {
       },
       body: JSON.stringify({ is_active: false }),
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -260,20 +278,20 @@ export const frontendApiClient = {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
    * GET /api/customers
    */
   async getCustomers(): Promise<ApiResponse<Customer[]>> {
-    const res = await apiFetch('/api/customers', {
+    const res = await apiFetch('/api/customers?include_inactive=true', {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -288,7 +306,7 @@ export const frontendApiClient = {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -303,7 +321,7 @@ export const frontendApiClient = {
       },
       body: JSON.stringify(customerData),
     });
-    return res.json();
+    return readCustomerResponse(res);
   },
 
   /**
@@ -318,7 +336,11 @@ export const frontendApiClient = {
       },
       body: JSON.stringify(data),
     });
-    return res.json();
+    const result = await readCustomerResponse(res, customerId);
+    if (data.is_active !== undefined && result.data.is_active !== data.is_active) {
+      throw new Error('El servidor no confirmó el cambio de estado del cliente.');
+    }
+    return result;
   },
 
   /**
@@ -326,6 +348,10 @@ export const frontendApiClient = {
    */
   async deactivateCustomer(customerId: string): Promise<ApiResponse<Customer>> {
     return this.updateCustomer(customerId, { is_active: false });
+  },
+
+  async reactivateCustomer(customerId: string): Promise<ApiResponse<Customer>> {
+    return this.updateCustomer(customerId, { is_active: true });
   },
 
   /**
@@ -340,6 +366,6 @@ export const frontendApiClient = {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 };

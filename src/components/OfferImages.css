@@ -1,0 +1,23 @@
+.offer-drop > * { pointer-events: none; }
+.offer-drop svg:first-child { opacity: .5; }
+.offer-drop[data-dragging="true"] { background: #faebdc; }
+.offer-drop[data-dragging="true"] svg:first-child { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .offer-drop[data-dragging="true"] > svg:first-child rect {
+    animation: offer-trace .65s linear infinite;
+  }
+  .offer-drop[data-dragging="true"] .offer-drop-icon {
+    animation: offer-arc 1s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes offer-trace {
+  to { stroke-dashoffset: -28; }
+}
+
+@keyframes offer-arc {
+  0% { transform: translate(-32px, 4px) rotate(-12deg); }
+  50% { transform: translate(0, -9px); }
+  100% { transform: translate(32px, 4px) rotate(12deg); }
+}

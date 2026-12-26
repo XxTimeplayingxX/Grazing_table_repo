@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Dropdown } from './Picker';
+import { DatePicker } from './DateTimePicker';
+import { Pagination, usePagination } from './Pagination';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Order,
@@ -24,13 +27,11 @@ import {
   Plus,
   Search,
   Filter,
-  Calendar,
   Eye,
   X,
   AlertCircle,
   RefreshCw,
   ShoppingBag,
-  ArrowUpDown,
   MapPin,
   CreditCard,
 } from 'lucide-react';
@@ -40,7 +41,6 @@ interface OrdersViewProps {
   onSelectOrder: (order: Order) => void;
   refreshTrigger?: number;
   onOpenDesignSheet?: () => void;
-  onShowToast?: (message: string) => void;
 }
 
 /**
@@ -77,13 +77,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   onSelectOrder,
   refreshTrigger,
   onOpenDesignSheet,
-  onShowToast,
 }) => {
   // Estados de datos remotos desde Supabase (/api/orders)
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [realtimeToast, setRealtimeToast] = useState<string | null>(null);
 
   // Filtros toggleables (visibles al dar clic en "Filtros")
   const [showFilters, setShowFilters] = useState<boolean>(false);
@@ -205,7 +203,9 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
     return result;
   }, [orders, filterDateFrom, filterDateTo, sortOrder, statusFilter, searchQuery]);
 
-  // Suma total de platos solicitados en los pedidos actualmente filtrados
+  const pagination = usePagination(filteredOrders, JSON.stringify([offerScope, filterDateFrom, filterDateTo, sortOrder, statusFilter, searchQuery]));
+
+  // Los totales abarcan el resultado filtrado completo.
   const totalDishes = useMemo(() => {
     return filteredOrders.reduce((sum, o) => sum + (Number(o.quantity) || 0), 0);
   }, [filteredOrders]);
@@ -228,20 +228,6 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200">
-      {/* Toast flotante Realtime si no hay toast externo activo */}
-      {realtimeToast && (
-        <div className="fixed top-18 right-4 z-50 flex items-center gap-3 px-4 py-3 bg-[#231F1C] text-white text-xs font-semibold rounded-xl shadow-2xl border border-[#3A342F] animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span>{realtimeToast}</span>
-          <button
-            onClick={() => setRealtimeToast(null)}
-            className="p-1 hover:bg-white/10 rounded-md transition-colors ml-2 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* CABECERA PRINCIPAL */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -275,7 +261,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     : 'text-[#524B43] hover:text-[#231F1C]'
                 }`}
               >
-                Oferta activa
+                Ofertas activas
               </button>
               <button
                 onClick={() => setOfferScope('all')}
@@ -365,15 +351,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Llegada: Desde
               </label>
-              <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#A3998E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="date"
-                  value={filterDateFrom}
-                  onChange={(e) => setFilterDateFrom(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 font-mono"
-                />
-              </div>
+              <DatePicker label="Llegada desde" value={filterDateFrom} onChange={setFilterDateFrom} />
             </div>
 
             {/* 2. Fecha Hasta (created_at) */}
@@ -381,15 +359,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Llegada: Hasta
               </label>
-              <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#A3998E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="date"
-                  value={filterDateTo}
-                  onChange={(e) => setFilterDateTo(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 font-mono"
-                />
-              </div>
+              <DatePicker label="Llegada hasta" value={filterDateTo} onChange={setFilterDateTo} />
             </div>
 
             {/* 3. Orden por llegada */}
@@ -397,17 +367,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Ordenar por llegada
               </label>
-              <div className="relative">
-                <ArrowUpDown className="w-3.5 h-3.5 text-[#A3998E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <select
-                  value={sortOrder}
-                  onChange={(e) => setSortOrder(e.target.value as any)}
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 cursor-pointer"
-                >
-                  <option value="recent_first">Más recientes primero</option>
-                  <option value="oldest_first">Más antiguos primero</option>
-                </select>
-              </div>
+              <Dropdown<typeof sortOrder> label="Ordenar por llegada" value={sortOrder} onChange={setSortOrder}
+                options={[
+                  { value: 'recent_first', label: 'Más recientes primero' },
+                  { value: 'oldest_first', label: 'Más antiguos primero' },
+                ]} />
             </div>
 
             {/* 4. Estado */}
@@ -415,17 +379,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Estado
               </label>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 cursor-pointer"
-              >
-                <option value="ALL">Todos los estados</option>
-                <option value="PEDIDO">Pedido recibido</option>
-                <option value="PREPARACION">En preparación</option>
-                <option value="ENVIADO">Enviado</option>
-                <option value="ENTREGADO">Entregado</option>
-              </select>
+              <Dropdown label="Estado del pedido" value={statusFilter} onChange={setStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Todos los estados' },
+                  { value: 'PEDIDO', label: 'Pedido recibido' },
+                  { value: 'PREPARACION', label: 'En preparación' },
+                  { value: 'ENVIADO', label: 'Enviado' },
+                  { value: 'ENTREGADO', label: 'Entregado' },
+                ]} />
             </div>
 
             {/* 5. Búsqueda libre */}
@@ -458,7 +419,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
       )}
 
       {/* =========================================================================
-          ESTADO 1: CARGANDO (SKELETON con texto exacto “Trayendo datos del servidor”)
+          ESTADO 1: CARGANDO
          ========================================================================= */}
       {loading && (
         <ScreenSkeleton type="orders" />
@@ -550,7 +511,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
             </div>
           ) : (
             /* C. TABLA Y LISTADO CON DATOS (Desktop y Mobile) */
-            <div className="space-y-4">
+            <div ref={pagination.startRef} className="scroll-mt-24 space-y-4">
               {/* =========================================================================
                   TABLA DESKTOP (Sección 3):
                   Información operativa que aparece PRIMERO en las columnas principales:
@@ -610,7 +571,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2EDE4] text-xs">
-                      {filteredOrders.map((order) => {
+                      {pagination.rows.map((order) => {
                         const clientName = getOrderCustomerName(order);
                         const sector = getOrderSector(order);
                         const block = getOrderBlock(order);
@@ -730,17 +691,6 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     </tbody>
                   </table>
                 </div>
-
-                {/* Pie de tabla con resumen */}
-                <div className="px-4 py-3 bg-[#FAF8F5] border-t border-[#EAE3D9] flex items-center justify-between text-xs text-[#7A7269]">
-                  <span>
-                    Mostrando {filteredOrders.length} de {orders.length}{' '}
-                    {orders.length === 1 ? 'pedido' : 'pedidos'}
-                  </span>
-                  <span className="text-[11px] hidden sm:inline text-[#524B43]">
-                    Desplaza horizontalmente para consultar la información completa
-                  </span>
-                </div>
               </div>
 
               {/* =========================================================================
@@ -755,7 +705,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   Manteniendo las etiquetas claras.
                  ========================================================================= */}
               <div className="lg:hidden space-y-3">
-                {filteredOrders.map((order) => {
+                {pagination.rows.map((order) => {
                   const clientName = getOrderCustomerName(order);
                   const sector = getOrderSector(order);
                   const block = getOrderBlock(order);
@@ -858,6 +808,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   );
                 })}
               </div>
+              <Pagination {...pagination.controls} />
             </div>
           )}
         </>
