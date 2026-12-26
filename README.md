@@ -32,3 +32,7 @@ Si una clave privada aparece en Git, genera otra en Supabase, actualiza los ento
 - [Referencia HTML navegable](DOCUMENTACION_API.html): descargar y abrir localmente.
 
 Las escrituras están deshabilitadas por defecto; usa un entorno de pruebas, JWT de usuario y clave publicable. La integración del frontend con v2 aún está pendiente.
+
+## Manual de usuario
+
+- [Manual de usuario y evolución (HTML)](manual-de-usuario/index.html): guía de operación, modelo V2, pagos, próximas integraciones y propuesta de WhatsApp. Descargar y abrir en el navegador; incluye navegación responsive e impresión a PDF.
