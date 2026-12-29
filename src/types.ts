@@ -124,7 +124,26 @@ export interface OrderStatusRef {
  * Contrato oficial de lectura de pedidos (Supabase Orders con relaciones)
  * Conforme a la sección 4 de la especificación técnica.
  */
+export interface OrderItem {
+  history?: { history_id: string; changed_at: string; previous_status: string | null; new_status: string | null }[];
+  order_item_id: string;
+  offer_id: string;
+  product_name_snapshot: string;
+  quantity: number;
+  unit_price: number;
+  subtotal: number;
+  discount_reason: string | null;
+  status_id: string;
+  status: { code: OrderStatus };
+  notes: string | null;
+  delivery_at: string | null;
+}
+
 export interface Order {
+  updated_at?: string;
+  order_items?: OrderItem[];
+  order_payments?: { payment_id: string; amount: number; payment_method: OrderPaymentMethodRef }[];
+  payment_summary?: { amount_paid: number | null; balance_due: number | null; payment_status: string };
   order_id: string;
   order_code?: string | null;
   offer_id: string;
@@ -210,6 +229,7 @@ export function getOrderHouse(order: Order): string {
 }
 
 export function getOrderProductName(order: Order): string {
+  if (order.order_items?.length) return order.order_items.map(i => i.product_name_snapshot).join(", ");
   return order.offers?.product_name ?? order.product_name ?? '—';
 }
 

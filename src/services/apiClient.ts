@@ -27,8 +27,8 @@ export interface ApiResponse<T = any> {
 
 /**
  * Cliente API del Frontend para KM con fuente de datos en Supabase.
- * Todas las llamadas se realizan exclusivamente a las rutas relativas `/api/*`
- * provistas por el servidor Node de la aplicación, protegiendo credenciales secretas.
+ * Las operaciones de pedidos v2 y cobros usan la sesión del operador en Supabase.
+ * Las demás llamadas se realizan mediante el servidor de la aplicación.
  */
 export const frontendApiClient = {
   /**
@@ -93,29 +93,29 @@ export const frontendApiClient = {
     return readApiResponse(res);
   },
 
-  /**
-   * POST /api/orders - Creación de pedido en Supabase
-   */
-  async createOrder(orderPayload: {
-    offer_id: string;
+  async recordPayment(order_id: string, payment_method_id: string, amount: number) {
+    const { error } = await getSupabaseBrowserClient().from('order_payments')
+      .insert({ order_id, payment_method_id, amount });
+    if (error) throw new Error(error.message);
+  },
+
+  // La RPC necesita el JWT del operador para aplicar permisos y auditoría.
+  async createOrder(p_order: {
     customer_id: string;
-    quantity: number;
-    unit_price: number;
-    total_amount: number;
     payment_method_id: string;
-    status_id: string;
-    notes: string;
+    notes: string | null;
     marketing_opt_in?: boolean;
-  }): Promise<ApiResponse<Order>> {
-    const res = await apiFetch('/api/orders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify(orderPayload),
-    });
-    return readApiResponse(res);
+    order_id?: string;
+    expected_updated_at?: string;
+    change_reason?: string;
+    items: Array<{
+      offer_id: string; quantity: number; unit_price: number; discount_reason?: string | null;
+      order_item_id?: string; status_id?: string; notes?: string | null; delivery_at?: string | null;
+    }>;
+  }) {
+    const { data, error } = await getSupabaseBrowserClient().rpc('save_order_v2', { p_order });
+    if (error || !data?.order_id) throw new Error(error?.message || 'No se pudo confirmar el pedido.');
+    return { success: true, data, error };
   },
 
   /**

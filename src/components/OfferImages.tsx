@@ -4,7 +4,18 @@ import { frontendApiClient } from '../services/apiClient';
 import type { Offer } from '../types';
 import './OfferImages.css';
 
-export function OfferImages({ offer, thumbnail }: { offer: Offer; thumbnail?: boolean }) {
+function OfferPhoto({ url, alt, onError }: { url: string | null; alt: string; onError: () => void }) {
+  const [ready, setReady] = useState(false);
+  return (
+    <div aria-busy={!ready} className="relative min-w-0 flex-1 basis-48 aspect-[2/1] max-h-72 rounded-xl overflow-hidden bg-[#F2EDE4]">
+      {!ready && <div className="absolute inset-0 bg-[#E5DCCE] motion-safe:animate-pulse" />}
+      {url && <img src={url} alt={alt} onLoad={() => setReady(true)} onError={onError}
+        className={`absolute inset-0 size-full object-cover motion-safe:transition-opacity motion-safe:duration-500 ${ready ? 'opacity-100' : 'opacity-0'}`} />}
+    </div>
+  );
+}
+
+export function OfferImages({ offer, thumbnail, animate }: { offer: Offer; thumbnail?: boolean; animate?: boolean }) {
   const [loaded, setLoaded] = useState<string>();
   const [failed, setFailed] = useState<string[]>([]);
   const [cover, setCover] = useState<{ path: string; url: string } | null>(null);
@@ -32,6 +43,20 @@ export function OfferImages({ offer, thumbnail }: { offer: Offer; thumbnail?: bo
         {url ? <img key={url} src={url} alt="" className="size-full object-cover"
           onLoad={() => setLoaded(url)} onError={() => setFailed(prev => [...prev, url])} />
           : !pending && <Utensils size={20} aria-hidden />}
+      </div>
+    );
+  }
+  const waitingForCover = offer.image_path && !signed && !unavailable;
+  if (animate && (images.length || waitingForCover)) {
+    const photos = waitingForCover ? [null, ...images] : images;
+    return (
+      <div className="offer-photo-reveal">
+        <div className="flex flex-wrap gap-2 min-h-0 overflow-hidden">
+          {photos.map((url, i) => (
+            <OfferPhoto key={url ?? 'pending'} url={url} alt={`${offer.product_name} · Foto ${i + 1}`}
+              onError={() => url && setFailed(prev => [...prev, url])} />
+          ))}
+        </div>
       </div>
     );
   }

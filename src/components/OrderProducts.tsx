@@ -1,11 +1,21 @@
-﻿import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import type { Offer } from '../types';
 import { OfferImages } from './OfferImages';
 
-export type OrderLine = { offer: Offer; quantity: number; price: string };
+export type OrderLine = { offer: Offer; quantity: number; price: string; reason?: string };
 
 export function priceCents(line: OrderLine) {
   return Math.round(Number(line.price.replace(',', '.')) * 100) || 0;
+}
+
+export function needsReason(line: OrderLine) {
+  return priceCents(line) * 2 <= Math.round(Number(line.offer.unit_price) * 100);
+}
+
+export function validLine(line: OrderLine) {
+  return line.quantity <= 2147483647 && /[0-9]/.test(line.price) &&
+    priceCents(line) <= Math.round(Number(line.offer.unit_price) * 100) &&
+    (!needsReason(line) || !!line.reason?.trim());
 }
 
 const money = (cents: number) => '$' + (cents / 100).toFixed(2);
@@ -53,7 +63,7 @@ export function OrderProducts({ lines, onChange, disabled }: {
         const { offer, quantity, price } = line;
         const name = offer.product_name;
         const cents = priceCents(line);
-        const update = (patch: Partial<Pick<OrderLine, 'quantity' | 'price'>>) =>
+        const update = (patch: Partial<Pick<OrderLine, 'quantity' | 'price' | 'reason'>>) =>
           onChange(lines.map(item => item === line ? { ...item, ...patch } : item));
         return (
           <div key={offer.offer_id} className={row}>
@@ -91,7 +101,14 @@ export function OrderProducts({ lines, onChange, disabled }: {
             <strong className={`text-right text-lg tabular-nums ${quantity ? 'text-[#9C4A28]' : ''}`}>
               {money(cents * quantity)}
             </strong>
-            {quantity > 0 && !cents && <p className="col-span-full text-xs text-red-700">Ingresa un precio mayor que cero.</p>}
+            {quantity > 0 && needsReason(line) && (
+              <label className="col-span-full text-xs">Motivo del descuento de 50 % o más
+                <input required className="block w-full mt-1 rounded-lg border border-[#DDD5C7] bg-white p-2"
+                  value={line.reason ?? ''} onChange={e => update({ reason: e.target.value })} />
+              </label>
+            )}
+            {quantity > 0 && cents > Math.round(Number(offer.unit_price) * 100) &&
+              <p className="col-span-full text-xs text-red-700">El precio aplicado supera el original.</p>}
           </div>
         );
       })}
@@ -101,9 +118,6 @@ export function OrderProducts({ lines, onChange, disabled }: {
           <strong className="text-xl tabular-nums text-[#9C4A28]">{money(total)}</strong>
         </span>
       </div>
-      {lines.filter(line => line.quantity > 0).length > 1 && (
-        <p role="status" className="text-xs text-[#853E20]">Por ahora solo se puede guardar una oferta por pedido. Deja en cero las demás para continuar.</p>
-      )}
     </fieldset>
   );
 }

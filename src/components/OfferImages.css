@@ -21,3 +21,18 @@
   50% { transform: translate(0, -9px); }
   100% { transform: translate(32px, 4px) rotate(12deg); }
 }
+.offer-photo-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .offer-photo-reveal {
+    animation: offer-expand 750ms ease-in-out;
+  }
+}
+
+@keyframes offer-expand {
+  from { grid-template-rows: 0fr; }
+  to { grid-template-rows: 1fr; }
+}

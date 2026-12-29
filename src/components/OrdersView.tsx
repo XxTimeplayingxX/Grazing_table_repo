@@ -16,12 +16,10 @@ import {
   getOrderPhone,
   getOrderProductName,
   getOrderPaymentMethodName,
-  getOrderStatusName,
   getOrderStatusCode,
-  getOrderCodeDisplay,
 } from '../types';
 import { frontendApiClient } from '../services/apiClient';
-import { StatusBadge } from './StatusBadge';
+import { Banknote, ChevronRight } from 'lucide-react';
 import { ScreenSkeleton } from './ScreenSkeleton';
 import {
   Plus,
@@ -35,6 +33,60 @@ import {
   MapPin,
   CreditCard,
 } from 'lucide-react';
+
+function delivery(order: Order) {
+  const items = order.order_items ?? [];
+  const delivered = items.filter(i => i.status?.code === 'ENTREGADO').length;
+  const code = delivered && delivered < items.length ? 'PARCIAL' : getOrderStatusCode(order);
+  return { code, delivered, count: items.length };
+}
+
+function DeliveryStatus({ order }: { order: Order }) {
+  const { code, delivered, count } = delivery(order);
+  const color = code === 'ENTREGADO' ? 'text-green-700' : code === 'PARCIAL' ? 'text-amber-700' :
+    code === 'PEDIDO' ? 'text-orange-700' : 'text-blue-700';
+  return <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${color}`}>
+    <span className="size-1.5 rounded-full bg-current" />{code}
+    {code === 'PARCIAL' && <span className="rounded bg-amber-50 px-1 ring-1 ring-amber-200">{delivered}/{count}</span>}
+  </span>;
+}
+
+function Payment({ order }: { order: Order }) {
+  const label = getOrderPaymentMethodName(order);
+  const Icon = label.toUpperCase() === 'EFECTIVO' ? Banknote : CreditCard;
+  return <span className="inline-flex items-center gap-1.5"><Icon size={15} className="text-[#74685F]" />{label}</span>;
+}
+
+function ExpandedItems({ detail, failed, mobile = false }: { detail: Order | null; failed: boolean; mobile?: boolean }) {
+  const items = detail?.order_items;
+  if (!detail || !items?.length) {
+    const content = failed || detail ? <p role="alert">No se pudo cargar el detalle. Vuelve a desplegarlo.</p> :
+      <div role="status" aria-label="Cargando productos" className="space-y-3 motion-safe:animate-pulse">
+        {[0, 1].map(n => <div key={n} className="h-5 rounded-md bg-[#EAE3D9]" />)}
+      </div>;
+    return mobile ? content : <tr><td colSpan={9} className="p-3">{content}</td></tr>;
+  }
+  return <>{items.map((item, i) => {
+    const label = `Pedido ${i + 1} de ${items.length}`;
+    const code = item.status.code;
+    const badge = <strong className={code === 'ENTREGADO' ? 'text-green-700' : 'text-orange-700'}>● {code}</strong>;
+    return mobile ? (
+      <div key={item.order_item_id} className="bg-[#FAF8F5] rounded-lg p-3 text-xs space-y-1">
+        <div className="flex justify-between">{label}{badge}</div>
+        <strong>{item.quantity} × {item.product_name_snapshot}</strong>
+        {item.notes && <p className="wrap-anywhere">{item.notes}</p>}
+      </div>
+    ) : (
+      <tr key={item.order_item_id} className="bg-[#FAF8F5] text-[11px] [&>td]:px-3 [&>td]:py-2.5">
+        <td><span className="ml-6 border-l border-[#DDD5C7] pl-3 text-[#74685F]">{label}</span></td>
+        <td>{getOrderPaymentMethodName(detail)}</td><td>{badge}</td>
+        <td className="max-w-44 wrap-anywhere">{item.notes || '—'}</td><td>—</td><td>—</td>
+        <td><b className="rounded bg-[#F2EDE4] px-2 py-1">{item.quantity}</b></td>
+        <td className="max-w-44 wrap-anywhere">{item.product_name_snapshot}</td><td />
+      </tr>
+    );
+  })}</>;
+}
 
 interface OrdersViewProps {
   onOpenNewOrder: () => void;
@@ -164,7 +216,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
       // 3. Filtro por Estado
       if (statusFilter !== 'ALL') {
-        const statusCode = getOrderStatusCode(order);
+        const statusCode = delivery(order).code;
         if (statusCode !== statusFilter) {
           return false;
         }
@@ -202,6 +254,39 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
     return result;
   }, [orders, filterDateFrom, filterDateTo, sortOrder, statusFilter, searchQuery]);
+
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Order | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return;
+    let cancelled = false;
+    setDetail(null);
+    setFailed(false);
+    frontendApiClient.getOrder(expanded).then(result => {
+      if (cancelled) return;
+      if (result.success && result.data) setDetail(result.data);
+      else setFailed(true);
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [expanded, orders]);
+
+  function expander(order: Order, mobile = false) {
+    if ((order.order_items?.length ?? 0) < 2) return null;
+    const open = expanded === order.order_id;
+    return <button type="button" aria-expanded={open} aria-label={`${open ? 'Ocultar' : 'Mostrar'} productos de ${getOrderCustomerName(order)}`}
+      className="inline-flex items-center gap-1 rounded-lg p-1.5 text-[#9C4A28] hover:bg-orange-50 cursor-pointer"
+      onClick={e => {
+        e.stopPropagation();
+        setDetail(null);
+        setFailed(false);
+        setExpanded(open ? null : order.order_id);
+      }}>
+      <ChevronRight size={15} className={open ? 'rotate-90' : ''} />
+      {mobile && (open ? 'Ocultar productos' : 'Mostrar productos')}
+    </button>;
+  }
 
   const pagination = usePagination(filteredOrders, JSON.stringify([offerScope, filterDateFrom, filterDateTo, sortOrder, statusFilter, searchQuery]));
 
@@ -385,6 +470,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   { value: 'PEDIDO', label: 'Pedido recibido' },
                   { value: 'PREPARACION', label: 'En preparación' },
                   { value: 'ENVIADO', label: 'Enviado' },
+                  { value: 'PARCIAL', label: 'Entrega parcial' },
                   { value: 'ENTREGADO', label: 'Entregado' },
                 ]} />
             </div>
@@ -512,166 +598,36 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
           ) : (
             /* C. TABLA Y LISTADO CON DATOS (Desktop y Mobile) */
             <div ref={pagination.startRef} className="scroll-mt-24 space-y-4">
-              {/* =========================================================================
-                  TABLA DESKTOP (Sección 3):
-                  Información operativa que aparece PRIMERO en las columnas principales:
-                  1. Ubicación (customers.sector)
-                  2. Manzana (customers.block)
-                  3. Villa (customers.house)
-                  4. Método de pago (payment_method.name)
-                  5. Estado (status.name)
-                  6. Observaciones (notes)
-                  Seguido de:
-                  - Cliente (nombre + apellido - sin interpretar 'Pendiente' como estado)
-                  - Teléfono
-                  - Producto
-                  - Cantidad
-                  - Precio unitario
-                  - Total
-                  - Llegada (created_at en UTC-05:00)
-                  - Código (order_code o '—', nunca UUID como título principal)
-                 ========================================================================= */}
               <div className="hidden lg:block bg-white border border-[#EAE3D9] rounded-2xl overflow-hidden shadow-xs">
                 <div className="overflow-x-auto max-w-full">
-                  <table className="w-full text-left border-collapse min-w-[1280px]">
-                    <thead>
-                      <tr className="bg-[#FAF8F5] border-b border-[#EAE3D9] text-[11px] font-semibold text-[#7A7269] uppercase tracking-wider">
-                        {/* 1. UBICACIÓN OPERATIVA PRIMERO */}
-                        <th className="py-3.5 px-4 sticky left-0 z-10 bg-[#FAF8F5] shadow-[2px_0_6px_-2px_rgba(0,0,0,0.06)]">
-                          Ubicación (Sector)
-                        </th>
-                        <th className="py-3.5 px-3">Mz.</th>
-                        <th className="py-3.5 px-3">Villa</th>
-
-                        {/* 2. PAGO Y ESTADO */}
-                        <th className="py-3.5 px-4">Método de pago</th>
-                        <th className="py-3.5 px-4">Estado</th>
-
-                        {/* 3. OBSERVACIONES */}
-                        <th className="py-3.5 px-4 max-w-[180px]">Observaciones</th>
-
-                        {/* 4. CLIENTE & CONTACTO */}
-                        <th className="py-3.5 px-4">Cliente</th>
-                        <th className="py-3.5 px-3">Teléfono</th>
-
-                        {/* 5. PRODUCTO & MONTOS */}
-                        <th className="py-3.5 px-4">Producto</th>
-                        <th className="py-3.5 px-3 text-center">Cant.</th>
-                        <th className="py-3.5 px-3 text-right">P. Unit.</th>
-                        <th className="py-3.5 px-4 text-right">Total</th>
-
-                        {/* 6. LLEGADA Y CÓDIGO */}
-                        <th className="py-3.5 px-4">Llegada (UTC-05:00)</th>
-                        <th className="py-3.5 px-3 text-[#A3998E]">Código</th>
-
-                        {/* Acciones */}
-                        <th className="py-3.5 px-4 text-right sticky right-0 bg-[#FAF8F5] shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.04)]">
-                          Acción
-                        </th>
-                      </tr>
+                  <table className="w-full text-left min-w-[975px]">
+                    <thead className="bg-[#FAF8F5] text-[11px] text-[#7A7269] uppercase tracking-wide">
+                      <tr>{['Ubicación','Método de pago','Estado','Observaciones','Cliente','Teléfono','Platos','Producto','Acción'].map(title =>
+                        <th key={title} className="px-3 py-4 font-semibold">{title}</th>)}</tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2EDE4] text-xs">
-                      {pagination.rows.map((order) => {
-                        const clientName = getOrderCustomerName(order);
-                        const sector = getOrderSector(order);
-                        const block = getOrderBlock(order);
-                        const house = getOrderHouse(order);
-                        const phone = getOrderPhone(order);
-                        const product = getOrderProductName(order);
-                        const paymentMethod = getOrderPaymentMethodName(order);
-                        const statusName = getOrderStatusName(order);
-                        const statusCode = getOrderStatusCode(order);
-                        const codeDisplay = getOrderCodeDisplay(order);
-                        const notes = order.notes && order.notes.trim() ? order.notes.trim() : null;
-
+                      {pagination.rows.map(order => {
+                        const items = order.order_items ?? [];
                         return (
-                          <tr
-                            key={order.order_id}
-                            onClick={() => onSelectOrder(order)}
-                            className="hover:bg-[#FAF8F5] transition-colors cursor-pointer group"
-                          >
-                            {/* 1. Ubicación (Sector) - Sticky Left */}
-                            <td className="py-3.5 px-4 font-semibold text-[#231F1C] sticky left-0 z-10 bg-white group-hover:bg-[#FAF8F5] transition-colors shadow-[2px_0_6px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <MapPin className="w-3.5 h-3.5 text-[#9C4A28] shrink-0" />
-                                <span>{sector}</span>
-                              </div>
+                          <React.Fragment key={order.order_id}>
+                          <tr onClick={() => onSelectOrder(order)}
+                            className="hover:bg-[#FAF8F5] group cursor-pointer [&>td]:px-3 [&>td]:py-4">
+                            <td className="font-medium"><div className="flex gap-1 items-center">
+                              {expander(order)}
+                              <MapPin size={14} className="text-[#9C4A28] shrink-0" />
+                              {getOrderSector(order)} · Mz. {getOrderBlock(order)} · V. {getOrderHouse(order)}
+                            </div></td>
+                            <td><Payment order={order} /></td>
+                            <td><DeliveryStatus order={order} /></td>
+                            <td className="max-w-44 wrap-anywhere">{order.notes?.trim()
+                              ? <span className="inline-block bg-orange-50 text-orange-800 rounded-md px-2 py-1">{order.notes}</span> : '—'}</td>
+                            <td>{getOrderCustomerName(order)}</td>
+                            <td>{getOrderPhone(order)}</td>
+                            <td><span className="bg-[#F2EDE4] font-semibold rounded px-2 py-1">{order.quantity}</span></td>
+                            <td className="max-w-44 wrap-anywhere" title={getOrderProductName(order)}>
+                              {items[0]?.product_name_snapshot ?? getOrderProductName(order)}{' '}
+                              {items.length > 1 && <span className="inline-block rounded bg-[#F2EDE4] px-1 text-[11px]">+{items.length - 1} más</span>}
                             </td>
-
-                            {/* 2. Manzana */}
-                            <td className="py-3.5 px-3 font-mono font-medium text-[#231F1C] whitespace-nowrap">
-                              {block}
-                            </td>
-
-                            {/* 3. Villa */}
-                            <td className="py-3.5 px-3 font-mono font-medium text-[#231F1C] whitespace-nowrap">
-                              {house}
-                            </td>
-
-                            {/* 4. Método de pago */}
-                            <td className="py-3.5 px-4 whitespace-nowrap text-[#524B43]">
-                              <div className="flex items-center gap-1.5">
-                                <CreditCard className="w-3.5 h-3.5 text-[#7A7269] shrink-0" />
-                                <span>{paymentMethod}</span>
-                              </div>
-                            </td>
-
-                            {/* 5. Estado */}
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <StatusBadge status={statusCode} size="sm" />
-                            </td>
-
-                            {/* 6. Observaciones */}
-                            <td className="py-3.5 px-4 max-w-[200px] truncate">
-                              {notes ? (
-                                <span className="text-[#9C4A28] bg-[#FAF5F0] border border-[#F3E5D8] px-2 py-0.5 rounded text-[11px] block truncate" title={notes}>
-                                  {notes}
-                                </span>
-                              ) : (
-                                <span className="text-[#A3998E]">—</span>
-                              )}
-                            </td>
-
-                            {/* 7. Nombre y apellido del cliente */}
-                            <td className="py-3.5 px-4 font-medium text-[#231F1C] whitespace-nowrap">
-                              <span>{clientName}</span>
-                            </td>
-
-                            {/* 8. Teléfono */}
-                            <td className="py-3.5 px-3 font-mono text-[#524B43] whitespace-nowrap">
-                              {phone}
-                            </td>
-
-                            {/* 9. Producto */}
-                            <td className="py-3.5 px-4 font-medium text-[#524B43] max-w-xs truncate" title={product}>
-                              {product}
-                            </td>
-
-                            {/* 10. Cantidad */}
-                            <td className="py-3.5 px-3 text-center font-mono font-bold text-[#231F1C] tabular-nums">
-                              {order.quantity}
-                            </td>
-
-                            {/* 11. Precio unitario */}
-                            <td className="py-3.5 px-3 text-right font-mono text-[#524B43] tabular-nums whitespace-nowrap">
-                              ${Number(order.unit_price || 0).toFixed(2)}
-                            </td>
-
-                            {/* 12. Total */}
-                            <td className="py-3.5 px-4 text-right font-mono font-bold text-[#231F1C] tabular-nums whitespace-nowrap">
-                              ${Number(order.total_amount || 0).toFixed(2)}
-                            </td>
-
-                            {/* 13. Llegada (created_at en UTC-05:00) */}
-                            <td className="py-3.5 px-4 font-mono text-[11px] text-[#524B43] whitespace-nowrap">
-                              {formatEcuadorDateTime(order.created_at)}
-                            </td>
-
-                            {/* 14. Código (order_code o '—') */}
-                            <td className="py-3.5 px-3 font-mono text-[11px] text-[#A3998E] whitespace-nowrap">
-                              {codeDisplay}
-                            </td>
-
                             {/* Acciones */}
                             <td className="py-3.5 px-4 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#FAF8F5] transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.04)]">
                               <button
@@ -686,6 +642,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                               </button>
                             </td>
                           </tr>
+                          {expanded === order.order_id && <ExpandedItems detail={detail} failed={failed} />}
+                          </React.Fragment>
                         );
                       })}
                     </tbody>
@@ -712,9 +670,6 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   const house = getOrderHouse(order);
                   const phone = getOrderPhone(order);
                   const product = getOrderProductName(order);
-                  const paymentMethod = getOrderPaymentMethodName(order);
-                  const statusCode = getOrderStatusCode(order);
-                  const codeDisplay = getOrderCodeDisplay(order);
                   const notes = order.notes && order.notes.trim() ? order.notes.trim() : null;
 
                   return (
@@ -730,7 +685,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                             <MapPin className="w-3.5 h-3.5 text-[#9C4A28] shrink-0" />
                             <span>Ubicación: {sector}</span>
                           </div>
-                          <StatusBadge status={statusCode} size="sm" />
+                          <DeliveryStatus order={order} />
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-[#F2EDE4]">
@@ -747,13 +702,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                         <div className="text-xs pt-1 border-t border-[#F2EDE4] flex items-center justify-between">
                           <div>
                             <span className="text-[#7A7269]">Método de pago:</span>{' '}
-                            <strong className="text-[#231F1C]">{paymentMethod}</strong>
+                            <Payment order={order} />
                           </div>
-                          {codeDisplay !== '—' && (
-                            <div className="text-[11px] font-mono text-[#7A7269]">
-                              Código: {codeDisplay}
-                            </div>
-                          )}
                         </div>
 
                         {notes && (
@@ -782,15 +732,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                           Llegada: {formatEcuadorDateTime(order.created_at)}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[#7A7269]">
-                            (${Number(order.unit_price || 0).toFixed(2)} c/u)
-                          </span>
                           <span className="font-mono text-sm font-bold text-[#231F1C] tabular-nums">
                             ${Number(order.total_amount || 0).toFixed(2)}
                           </span>
                         </div>
                       </div>
 
+                      {expander(order, true)}
+                      {expanded === order.order_id && <ExpandedItems mobile detail={detail} failed={failed} />}
                       {/* Botón Ver Detalle */}
                       <div className="pt-2 border-t border-[#F2EDE4] flex justify-end">
                         <button

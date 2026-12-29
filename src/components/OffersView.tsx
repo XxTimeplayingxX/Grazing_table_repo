@@ -454,7 +454,7 @@ export const OffersView: React.FC<OffersViewProps> = ({ onOfferUpdated, canManag
         </div>
       </div>
 
-      {/* ESTADO DE CARGA: Skeleton con texto exacto “Trayendo datos del servidor” */}
+      {/* Carga de ofertas */}
       {loading && (
         <ScreenSkeleton type="offers" />
       )}
@@ -498,7 +498,7 @@ export const OffersView: React.FC<OffersViewProps> = ({ onOfferUpdated, canManag
               <div className="grid items-start gap-5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' }}>
               {activeOffers.map(activeOffer => (
               <div key={activeOffer.offer_id} className={`bg-white border-2 border-[#9C4A28] rounded-2xl shadow-sm relative overflow-hidden ${multiple ? 'p-4 space-y-4' : 'p-6 sm:p-8 space-y-6'}`}>
-                <OfferImages offer={activeOffer} />
+                <OfferImages offer={activeOffer} animate />
                 {/* Cabecera con badge OFERTA ACTIVA y offer_code */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex flex-wrap items-center gap-2">
@@ -1253,7 +1253,7 @@ export const OffersView: React.FC<OffersViewProps> = ({ onOfferUpdated, canManag
             </div>
 
             <div className="p-6 space-y-4 text-xs">
-              <OfferImages offer={viewingOffer} />
+              <OfferImages offer={viewingOffer} animate />
               {viewingOffer.description && <p className="text-sm wrap-anywhere">{viewingOffer.description}</p>}
               <div className="flex items-center justify-between p-3 bg-white border border-[#EAE3D9] rounded-xl">
                 <span className="text-[#7A7269]">Precio unitario:</span>

@@ -16,28 +16,22 @@ import {
   getOrderHouse,
   getOrderPhone,
   getOrderEmail,
-  getOrderProductName,
-  getOrderPaymentMethodName,
-  getOrderStatusCode,
   getOrderCodeDisplay,
 } from '../types';
 import { useGrazingStore } from '../services/store';
-import { frontendApiClient, ENABLE_MOCKS } from '../services/apiClient';
-import { StatusBadge } from './StatusBadge';
+import { frontendApiClient } from '../services/apiClient';
+import { PaymentDetail } from './PaymentDetail';
 import {
   X,
   Phone,
   Mail,
   MapPin,
-  Clock,
+  ChevronRight,
   User,
   CheckCircle2,
-  Circle,
-  ArrowRight,
   Receipt,
   FileText,
   AlertCircle,
-  Loader2,
   RefreshCw,
 } from 'lucide-react';
 
@@ -52,10 +46,10 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   onClose,
   onOrderUpdated,
 }) => {
-  const { updateOrderStatus, currentOperator } = useGrazingStore();
+  const { currentOperator } = useGrazingStore();
 
   const [liveOrder, setLiveOrder] = useState<Order | null>(order);
-  const [timeline, setTimeline] = useState<any[]>([]);
+  const request = React.useRef(0);
   const [loadingTimeline, setLoadingTimeline] = useState<boolean>(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -65,28 +59,26 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
     typeof window !== 'undefined' ? window.innerWidth : 1024
   );
 
-  // Consulta en vivo del pedido y su historial real desde public.order_status_history
   const refreshLiveOrderAndTimeline = useCallback(async (orderId: string) => {
     if (!orderId) return;
     setLoadingTimeline(true);
     setStatusError(null);
 
+    const version = ++request.current;
     try {
-      const [freshOrderRes, freshTimelineRes] = await Promise.all([
-        frontendApiClient.getOrder(orderId),
-        frontendApiClient.getOrderTimeline(orderId),
-      ]);
-
+      const freshOrderRes = await frontendApiClient.getOrder(orderId);
+      if (version !== request.current) return;
       if (freshOrderRes && freshOrderRes.success && freshOrderRes.data) {
         setLiveOrder(freshOrderRes.data);
+      } else {
+        throw new Error("No se encontró el pedido");
       }
-      if (freshTimelineRes && freshTimelineRes.success && Array.isArray(freshTimelineRes.data)) {
-        setTimeline(freshTimelineRes.data);
-      }
-    } catch (err: any) {
-      console.warn('[OrderDetailDrawer] Error refrescando orden e historial:', err?.message);
+    } catch {
+      if (version !== request.current) return;
+      setStatusError('No se pudo actualizar el detalle. Recarga el pedido antes de continuar.');
+      setLiveOrder(null);
     } finally {
-      setLoadingTimeline(false);
+      if (version === request.current) setLoadingTimeline(false);
     }
   }, []);
 
@@ -99,7 +91,8 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
     if (order?.order_id) {
       refreshLiveOrderAndTimeline(order.order_id);
     }
-  }, [order?.order_id, order?.status_id, refreshLiveOrderAndTimeline]);
+    return () => { request.current++; };
+  }, [order?.order_id, order?.status_id, order?.updated_at, refreshLiveOrderAndTimeline]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -128,137 +121,39 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   if (!order) return null;
 
   // Orden activa: prioriza los datos frescos en vivo de Supabase
-  const activeOrder = liveOrder || order;
+  const activeOrder = liveOrder && liveOrder.order_id === order?.order_id ? liveOrder : order;
 
-  const formatDateTime = (isoString?: string) => {
-    if (!isoString) return '-';
-    try {
-      const d = new Date(isoString);
-      const parts = new Intl.DateTimeFormat('es-EC', {
-        timeZone: 'America/Guayaquil',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }).formatToParts(d);
-      const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
-      let hour = get('hour');
-      if (hour === '24') hour = '00';
-      return `${get('day')}/${get('month')}/${get('year')} ${hour}:${get('minute')}`;
-    } catch {
-      return isoString;
-    }
-  };
+  const items = activeOrder.order_items ?? [];
+  const delivered = items.filter(item => item.status?.code === 'ENTREGADO').length;
+  const labels = { PEDIDO: 'Pedido recibido', PREPARACION: 'En preparación', ENVIADO: 'Enviado', ENTREGADO: 'Entregado' };
+  const time = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-  const currentStatus = getOrderStatusCode(activeOrder);
-  const currentStepIndex = ORDER_STATUS_FLOW.indexOf(currentStatus);
-
-  // Status Action Handlers according to state
-  const handleAction = async () => {
-    if (!activeOrder?.order_id) return;
-
+  const handleAction = async (itemId: string, next: OrderStatus) => {
+    if (isUpdatingStatus || !activeOrder.order_items?.length || !activeOrder.updated_at ||
+        !activeOrder.customer_id || !activeOrder.payment_method_id) return;
     setStatusError(null);
     setIsUpdatingStatus(true);
-
     try {
-      // 1. Re-consultar el estado en vivo de Supabase antes de avanzar para garantizar concordancia entre dispositivos
-      let freshCurrentStatus = currentStatus;
-      if (!ENABLE_MOCKS) {
-        try {
-          const checkRes = await frontendApiClient.getOrder(activeOrder.order_id);
-          if (checkRes && checkRes.success && checkRes.data) {
-            setLiveOrder(checkRes.data);
-            freshCurrentStatus = getOrderStatusCode(checkRes.data);
-          }
-        } catch {
-          // Si falla la verificación previa, se continúa con el currentStatus actual
-        }
-      }
-
-      let nextStatus: OrderStatus | null = null;
-      let nextStatusId: string | null = null;
-
-      if (freshCurrentStatus === 'PEDIDO') {
-        nextStatus = 'PREPARACION';
-        nextStatusId = ORDER_STATUS_IDS.PREPARACION;
-      } else if (freshCurrentStatus === 'PREPARACION') {
-        nextStatus = 'ENVIADO';
-        nextStatusId = ORDER_STATUS_IDS.ENVIADO;
-      } else if (freshCurrentStatus === 'ENVIADO') {
-        nextStatus = 'ENTREGADO';
-        nextStatusId = ORDER_STATUS_IDS.ENTREGADO;
-      }
-
-      if (!nextStatus || !nextStatusId) {
-        setIsUpdatingStatus(false);
-        return;
-      }
-
-      if (!ENABLE_MOCKS) {
-        const res = await frontendApiClient.changeOrderStatus(
-          activeOrder.order_id,
-          nextStatusId,
-          currentOperator || 'INTERNAL_APP'
-        );
-
-        if (!res || !res.success) {
-          setStatusError(
-            res?.error?.message || 'Error al actualizar el estado del pedido en Supabase.'
-          );
-          setIsUpdatingStatus(false);
-          return;
-        }
-
-        // Re-consultar estado en vivo y timeline actualizado de Supabase
-        await refreshLiveOrderAndTimeline(activeOrder.order_id);
-
-        updateOrderStatus(activeOrder.order_id, nextStatus, currentOperator);
-        if (onOrderUpdated) {
-          onOrderUpdated();
-        }
-      } else {
-        updateOrderStatus(activeOrder.order_id, nextStatus, currentOperator);
-        if (onOrderUpdated) {
-          onOrderUpdated();
-        }
-      }
+      await frontendApiClient.createOrder({
+        order_id: activeOrder.order_id,
+        expected_updated_at: activeOrder.updated_at,
+        customer_id: activeOrder.customer_id,
+        payment_method_id: activeOrder.payment_method_id,
+        notes: activeOrder.notes,
+        change_reason: `Avance de estado a ${next} para el detalle ${itemId}`,
+        items: activeOrder.order_items.map(({ order_item_id, offer_id, quantity, unit_price,
+          discount_reason, status_id, notes, delivery_at }) => ({
+          order_item_id, offer_id, quantity, unit_price, discount_reason, notes, delivery_at,
+          status_id: order_item_id === itemId ? ORDER_STATUS_IDS[next] : status_id,
+        })),
+      });
+      await refreshLiveOrderAndTimeline(activeOrder.order_id);
+      onOrderUpdated?.();
     } catch (err: any) {
-      setStatusError(err?.message || 'Error de conexión al cambiar el estado.');
+      setStatusError(err.message);
     } finally {
       setIsUpdatingStatus(false);
     }
-  };
-
-  // Helper para buscar evento de cambio en timeline de Supabase (order_status_history)
-  const getTimelineEntryForStatus = (status: OrderStatus) => {
-    const found = [...timeline].reverse().find((item) => {
-      const code =
-        item.new_status?.code?.toUpperCase() ||
-        (item.new_status_id ? ORDER_STATUS_ID_TO_CODE[item.new_status_id] : null) ||
-        (typeof item.new_status === 'string' ? item.new_status.toUpperCase() : null);
-      return code === status;
-    });
-
-    if (found) {
-      return {
-        changed_at: found.changed_at,
-        changed_by: found.changed_by || 'Sistema',
-        history_id: found.history_id,
-      };
-    }
-
-    // Para el estado inicial PEDIDO, si no hay fila explícita en order_status_history, tomar la fecha de creación del pedido
-    if (status === 'PEDIDO' && activeOrder.created_at) {
-      return {
-        changed_at: activeOrder.created_at,
-        changed_by: 'Sistema (Creación)',
-        history_id: 'INICIO',
-      };
-    }
-
-    return null;
   };
 
   const isMobile = windowWidth < 768;
@@ -284,18 +179,15 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-semibold text-[#7A7269] uppercase tracking-wider">
-                Código de pedido
-              </span>
-              <span className="text-[10px] text-[#A3998E] font-mono">
-                ({isMobile ? 'Móvil' : 'Pantalla 50%'})
+                Detalle del pedido
               </span>
             </div>
-            <div className="flex items-baseline gap-2.5 mt-0.5">
-              <h2 className="font-mono text-2xl sm:text-3xl font-bold text-[#231F1C] tracking-tight">
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <h2 className="font-mono text-lg sm:text-2xl font-bold text-[#231F1C] tracking-tight">
                 {getOrderCodeDisplay(activeOrder)}
               </h2>
-              <span className="text-[11px] font-mono text-[#8C827A]" title={`UUID interno: ${activeOrder.order_id}`}>
-                (ID: {activeOrder.order_id ? activeOrder.order_id.slice(0, 8) + '...' : '—'})
+              <span className="rounded-full bg-orange-50 px-2 py-1 text-xs text-[#9C4A28]">
+                {delivered}/{items.length} entregas
               </span>
             </div>
           </div>
@@ -321,20 +213,43 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 
         {/* Contenido con scroll */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
-          {/* Estado actual & Botón de Acción según estado */}
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold text-[#7A7269] uppercase tracking-wider block mb-1">
-                  Estado actual
-                </span>
-                <StatusBadge status={currentStatus} size="md" />
-              </div>
-              <span className="text-[11px] font-mono text-[#7A7269]">
-                Paso {currentStepIndex + 1} de 4
-              </span>
-            </div>
-
+          <div className="space-y-3" aria-busy={loadingTimeline}>
+            {items.map((item, index) => {
+              const code = item.status?.code ?? ORDER_STATUS_ID_TO_CODE[item.status_id];
+              const next = code && ORDER_STATUS_FLOW[ORDER_STATUS_FLOW.indexOf(code) + 1];
+              const events = item.history?.filter(h => h.new_status && h.new_status !== h.previous_status) ?? [];
+              return (
+                <details key={item.order_item_id} open={index === 0}
+                  className="group rounded-2xl border border-[#EAE3D9] bg-white px-4 text-xs">
+                  <summary className="flex list-none items-center gap-2 cursor-pointer py-4">
+                    <ChevronRight size={15} className="group-open:rotate-90 transition-transform shrink-0" />
+                    <span className="flex-1 min-w-0 wrap-anywhere">
+                      <strong className="block text-sm">{item.product_name_snapshot}</strong>
+                      {item.delivery_at && <span className="text-[#74685F]">Entrega programada: {time.format(new Date(item.delivery_at))}</span>}
+                    </span>
+                    <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${code === 'ENTREGADO' ? 'bg-green-100 text-green-800' : code === 'PEDIDO' ? 'bg-stone-100' : 'bg-orange-100 text-orange-800'}`}>{code}</span>
+                  </summary>
+                  <div className="space-y-3 border-t border-[#EAE3D9] py-3">
+                    {loadingTimeline ? <div className="h-16 bg-[#F2EDE4] rounded-lg motion-safe:animate-pulse" /> :
+                      events.length ? <ol>{events.map(h => (
+                        <li key={h.history_id} className="relative flex gap-2 items-center py-2 before:absolute before:left-[7px] before:top-6 before:h-4 before:border-l before:border-[#DDD5C7] last:before:hidden">
+                          <CheckCircle2 size={15} className="text-green-700" />
+                          <time dateTime={h.changed_at} title={new Date(h.changed_at).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' })}>{time.format(new Date(h.changed_at))}</time>
+                          · {labels[ORDER_STATUS_ID_TO_CODE[h.new_status!]] ?? 'Estado actualizado'}
+                        </li>
+                      ))}</ol> : <p className="text-[#74685F]">Sin historial registrado.</p>}
+                    {item.notes && <p className="rounded-lg bg-[#FAF8F5] p-2 wrap-anywhere">{item.notes}</p>}
+                    <div className="flex justify-between items-center">
+                      {item.subtotal != null && <strong>{item.quantity} × ${Number(item.unit_price).toFixed(2)} = ${Number(item.subtotal).toFixed(2)}</strong>}
+                      {next && item.history && <button disabled={isUpdatingStatus || loadingTimeline} onClick={() => handleAction(item.order_item_id, next)}
+                        className="rounded-lg bg-[#9C4A28] text-white px-3 py-2 disabled:opacity-50 cursor-pointer">
+                        {next === 'PREPARACION' ? 'Iniciar preparación' : next === 'ENVIADO' ? 'Marcar enviado' : 'Marcar entregado'}
+                      </button>}
+                    </div>
+                  </div>
+                </details>
+              );
+            })}
             {/* Error feedback if update fails */}
             {statusError && (
               <div className="p-3 bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl flex items-center gap-2 text-xs text-[#991B1B]">
@@ -343,75 +258,6 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               </div>
             )}
 
-            {/* Botones de avance de estado */}
-            <div className="pt-2">
-              {currentStatus === 'PEDIDO' && (
-                <button
-                  onClick={handleAction}
-                  disabled={isUpdatingStatus}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 text-xs font-semibold text-white bg-[#C2410C] hover:bg-[#A83709] rounded-xl transition-colors cursor-pointer shadow-xs active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {isUpdatingStatus ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Actualizando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Iniciar preparación</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              )}
-
-              {currentStatus === 'PREPARACION' && (
-                <button
-                  onClick={handleAction}
-                  disabled={isUpdatingStatus}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-xl transition-colors cursor-pointer shadow-xs active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {isUpdatingStatus ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Actualizando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Marcar como enviado</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              )}
-
-              {currentStatus === 'ENVIADO' && (
-                <button
-                  onClick={handleAction}
-                  disabled={isUpdatingStatus}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#166534] rounded-xl transition-colors cursor-pointer shadow-xs active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {isUpdatingStatus ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Actualizando...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Marcar como entregado</span>
-                      <CheckCircle2 className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              )}
-
-              {currentStatus === 'ENTREGADO' && (
-                <div className="w-full py-2.5 px-3 bg-[#F0FDF4] border border-[#DCFCE7] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-[#15803D]">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Pedido entregado — Operación finalizada</span>
-                </div>
-              )}
-            </div>
           </div>
 
           {/* Cliente */}
@@ -482,24 +328,10 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-start justify-between gap-3 pb-2 border-b border-[#F2EDE4]">
-                <div>
-                  <p className="font-medium text-sm text-[#231F1C]">{getOrderProductName(activeOrder)}</p>
-                  <p className="text-xs text-[#7A7269] mt-0.5">
-                    {activeOrder.quantity} {activeOrder.quantity === 1 ? 'unidad' : 'unidades'} × ${Number(activeOrder.unit_price || 0).toFixed(2)}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="font-mono text-xl font-bold text-[#231F1C] tabular-nums">
-                    ${Number(activeOrder.total_amount || 0).toFixed(2)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="text-xs text-[#524B43] pt-1 flex items-center justify-between">
-                <span className="text-[#7A7269]">Método de pago:</span>
-                <span className="font-medium text-[#231F1C]">{getOrderPaymentMethodName(activeOrder)}</span>
-              </div>
+              <PaymentDetail key={activeOrder.order_id} order={activeOrder} onSaved={async () => {
+                await refreshLiveOrderAndTimeline(activeOrder.order_id);
+                onOrderUpdated?.();
+              }} />
 
               {activeOrder.notes && (
                 <div className="mt-2 p-3 bg-[#FAF8F5] border border-[#EAE3D9] rounded-xl text-xs space-y-1">
@@ -513,131 +345,6 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
             </div>
           </div>
 
-          {/* Línea de Tiempo utilizando public.order_status_history */}
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#231F1C] uppercase tracking-wider">
-                <Clock className="w-3.5 h-3.5 text-[#9C4A28]" />
-                <span>Línea de tiempo (order_status_history)</span>
-              </div>
-              {loadingTimeline && (
-                <span className="flex items-center gap-1.5 text-[11px] text-[#7A7269]">
-                  <Loader2 className="w-3 h-3 animate-spin text-[#9C4A28]" />
-                  <span>Cargando...</span>
-                </span>
-              )}
-            </div>
-
-            {/* Diagrama de 4 etapas del flujo */}
-            <div className="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#EAE3D9]">
-              {ORDER_STATUS_FLOW.map((status, index) => {
-                const historyEntry = getTimelineEntryForStatus(status);
-                const isCompleted = index <= currentStepIndex;
-                const isCurrent = status === currentStatus;
-
-                return (
-                  <div key={status} className="relative">
-                    <div
-                      className={`absolute -left-[27px] top-0.5 w-4 h-4 rounded-full flex items-center justify-center transition-colors ${
-                        isCompleted
-                          ? 'bg-[#231F1C] text-white ring-4 ring-[#FAF8F5]'
-                          : 'bg-white border-2 border-[#DDD5C7] ring-4 ring-[#FAF8F5]'
-                      }`}
-                    >
-                      {isCompleted ? (
-                        <CheckCircle2 className="w-3 h-3 text-white" />
-                      ) : (
-                        <Circle className="w-2 h-2 text-[#DDD5C7]" />
-                      )}
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span
-                          className={`text-xs font-bold uppercase tracking-wider ${
-                            isCurrent
-                              ? 'text-[#9C4A28]'
-                              : isCompleted
-                              ? 'text-[#231F1C]'
-                              : 'text-[#A3998E]'
-                          }`}
-                        >
-                          {status}
-                        </span>
-                        {isCurrent && (
-                          <span className="text-[10px] font-semibold text-[#9C4A28] bg-[#FBF5F0] px-2 py-0.5 rounded-md border border-[#F3E5D8]">
-                            Actual
-                          </span>
-                        )}
-                      </div>
-
-                      {historyEntry ? (
-                        <div className="mt-1 text-xs text-[#7A7269] space-y-0.5">
-                          <p className="font-mono text-[11px] text-[#524B43]">
-                            {formatDateTime(historyEntry.changed_at)}
-                          </p>
-                          <p className="text-[11px]">
-                            Por: <strong className="font-medium text-[#231F1C]">{historyEntry.changed_by}</strong>
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="mt-0.5 text-[11px] text-[#A3998E]">Pendiente</p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Historial detallado de transiciones de Supabase */}
-            {timeline.length > 0 && (
-              <div className="pt-4 border-t border-[#F2EDE4] space-y-2.5">
-                <span className="text-[11px] font-semibold text-[#7A7269] uppercase tracking-wider block">
-                  Registro cronológico ({timeline.length} transiciones)
-                </span>
-                <div className="space-y-2">
-                  {timeline.map((entry, idx) => {
-                    const prevCode =
-                      entry.previous_status?.code ||
-                      (entry.previous_status_id ? ORDER_STATUS_ID_TO_CODE[entry.previous_status_id] : null);
-                    const newCode =
-                      entry.new_status?.code ||
-                      (entry.new_status_id ? ORDER_STATUS_ID_TO_CODE[entry.new_status_id] : null) ||
-                      'Estado';
-
-                    return (
-                      <div
-                        key={entry.history_id || idx}
-                        className="p-2.5 bg-[#FAF8F5] border border-[#F2EDE4] rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1.5"
-                      >
-                        <div>
-                          <div className="flex items-center gap-1.5 font-medium text-[#231F1C]">
-                            {prevCode ? (
-                              <>
-                                <span className="text-[#7A7269]">{prevCode}</span>
-                                <ArrowRight className="w-3 h-3 text-[#A3998E]" />
-                                <span className="font-bold text-[#9C4A28]">{newCode}</span>
-                              </>
-                            ) : (
-                              <span>
-                                Creación: <strong className="text-[#9C4A28]">{newCode}</strong>
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#7A7269] mt-0.5">
-                            Por: <strong className="text-[#524B43]">{entry.changed_by || 'Sistema'}</strong>
-                          </p>
-                        </div>
-                        <span className="font-mono text-[11px] text-[#7A7269] sm:text-right shrink-0">
-                          {formatDateTime(entry.changed_at)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
         </div>
 
         {/* Footer del Panel */}

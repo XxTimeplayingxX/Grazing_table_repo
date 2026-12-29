@@ -53,6 +53,7 @@ export interface SupabaseCatalogItemRow {
 }
 
 export interface SupabaseOrderRow {
+  order_items?: { quantity: number; offer_id: string; offers: { is_active: boolean } }[];
   order_id: string;
   order_code: string | null;
   offer_id: string;
@@ -359,97 +360,57 @@ export class ServerSupabaseClient {
     offer_id?: string;
     active_offer_only?: boolean | string;
     'offers.is_active'?: string;
-  }): Promise<{ data: SupabaseOrderRow[]; error: string | null }> {
+  }, orderId?: string): Promise<{ data: SupabaseOrderRow[]; error: string | null }> {
     const client = this.client;
     if (!client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
-    return readAll<SupabaseOrderRow>((from, to) => {
-      let query = client
-        .from('orders')
-        .select(`
-          order_id,
-          order_code,
-          offer_id,
-          offers!inner(offer_id, offer_code, product_name, is_active),
-          customer_id,
-          customers(customer_id, customer_code, customer_name, customer_last_name, customer_email, customer_phone, sector, block, house),
-          quantity,
-          unit_price,
-          total_amount,
-          payment_method_id,
-          payment_method:catalog_items!orders_payment_method_id_fkey(code, name),
-          status:catalog_items!orders_status_id_fkey(code, name),
-          status_id,
-          notes,
-          created_at,
-          marketing_opt_in
-        `, { count: 'exact' });
-
-      const filterActive =
-        params?.active_offer_only === true ||
-        params?.active_offer_only === 'true' ||
-        params?.['offers.is_active'] === 'eq.true' ||
-        params?.['offers.is_active'] === 'true';
-
-      if (filterActive) {
-        query = query.eq('offers.is_active', true);
-      } else if (params?.offer_id && params.offer_id !== 'ALL') {
-        query = query.eq('offer_id', params.offer_id);
-      }
+    const { data } = await readAll<SupabaseOrderRow>((from, to) => {
+      let query = client.from('orders').select(`
+        order_id,order_code,offer_id,customer_id,quantity,unit_price,total_amount,
+        payment_method_id,status_id,notes,created_at,updated_at,marketing_opt_in,
+        customers(customer_id,customer_code,customer_name,customer_last_name,customer_email,customer_phone,sector,block,house),
+        payment_method:catalog_items!orders_payment_method_id_fkey(code,name),
+        status:catalog_items!orders_status_id_fkey(code,name),
+        order_items(order_item_id,offer_id,product_name_snapshot,quantity,status_id,
+          status:catalog_items!status_id(code),offers(is_active)
+          ${orderId ? `,unit_price,subtotal,discount_reason,notes,delivery_at,
+            history:order_item_history(history_id,changed_at,previous_status:previous_data->>status_id,new_status:new_data->>status_id)` : ''})
+        ${orderId ? ',order_payments(payment_id,amount,payment_method:catalog_items!payment_method_id(code,name))' : ''}
+      `, { count: 'exact' }).eq('is_active', true)
+        .eq('order_items.is_active', true)
+        .order('created_at', { referencedTable: 'order_items' })
+        .order('order_item_id', { referencedTable: 'order_items' });
+      if (orderId) query = query.eq('order_id', orderId)
+        .is('order_payments.voided_at', null)
+        .order('paid_at', { referencedTable: 'order_payments' })
+        .order('changed_at', { referencedTable: 'order_items.history' });
       return query.order('created_at', { ascending: false })
         .order('order_id', { ascending: false }).range(from, to)
         .overrideTypes<SupabaseOrderRow[], { merge: false }>();
     });
+    const active = String(params?.active_offer_only) === 'true' ||
+      ['true', 'eq.true'].includes(params?.['offers.is_active'] ?? '');
+    // Filtrar pedidos completos sin descartar otras líneas del mismo pedido.
+    const rows = data.filter(row => {
+      if (active) return row.order_items?.some(item => item.offers?.is_active);
+      if (params?.offer_id && params.offer_id !== 'ALL')
+        return row.order_items?.some(item => item.offer_id === params.offer_id);
+      return true;
+    });
+    for (const row of rows) {
+      if (row.order_items?.length) row.quantity = row.order_items.reduce((sum, item) => sum + item.quantity, 0);
+    }
+    return { data: rows, error: null };
   }
 
-  /**
-   * 2. GET /api/orders/:id
-   */
-  public async getOrder(orderId: string): Promise<{ data: SupabaseOrderRow | null; error: string | null }> {
-    if (this.client && this.hasServerSecret()) {
-      try {
-        const { data, error } = await this.client
-          .from('orders')
-          .select(`
-            order_id,
-            order_code,
-            offer_id,
-            offers(offer_id, offer_code, product_name, is_active),
-            customer_id,
-            customers(customer_id, customer_code, customer_name, customer_last_name, customer_email, customer_phone, sector, block, house),
-            quantity,
-            unit_price,
-            total_amount,
-            payment_method_id,
-            payment_method:catalog_items!orders_payment_method_id_fkey(code, name),
-            status:catalog_items!orders_status_id_fkey(code, name),
-            status_id,
-            notes,
-            created_at,
-            marketing_opt_in
-          `)
-          .eq('order_id', orderId)
-          .maybeSingle();
-
-        if (!error && data) {
-          const idx = this.inMemoryOrders.findIndex((o) => o.order_id === orderId);
-          if (idx !== -1) {
-            this.inMemoryOrders[idx] = data as any;
-          } else {
-            this.inMemoryOrders.unshift(data as any);
-          }
-          return { data: data as any, error: null };
-        }
-      } catch (err: any) {
-        console.warn('[SupabaseClient] Error en getOrder directo:', err?.message);
-      }
-    }
-
-    const list = await this.getOrders();
-    const found = list.data.find((o) => o.order_id === orderId) || this.inMemoryOrders.find((o) => o.order_id === orderId);
-    if (!found) {
-      return { data: null, error: `Pedido ${orderId} no encontrado.` };
-    }
-    return { data: found, error: null };
+  public async getOrder(orderId: string) {
+    const [orders, summary] = await Promise.all([
+      this.getOrders(undefined, orderId),
+      this.client!.from('order_payment_summary').select('amount_paid,balance_due,payment_status')
+        .eq('order_id', orderId).maybeSingle(),
+    ]);
+    if (summary.error) throw new Error(summary.error.message);
+    const row = orders.data[0];
+    return { data: row ? { ...row, payment_summary: summary.data } : null, error: null };
   }
 
   /**
@@ -965,7 +926,11 @@ export class ServerSupabaseClient {
    */
   public async getCatalogItems(catalogTypeId?: string): Promise<{ data: SupabaseCatalogItemRow[]; error: string | null }> {
     if (catalogTypeId === CATALOG_TYPE_PAYMENT_METHODS) {
-      return { data: [...OFFICIAL_PAYMENT_METHODS], error: null };
+      const { data, error } = await this.client!.from('catalog_items')
+        .select('catalog_item_id,catalog_type_id,code,name,is_active')
+        .eq('catalog_type_id', catalogTypeId).eq('is_active', true).order('sort_order');
+      if (error) throw new Error(error.message);
+      return { data: data ?? [], error: null };
     }
     if (catalogTypeId === CATALOG_TYPE_ORDER_STATUSES) {
       return { data: [...OFFICIAL_ORDER_STATUSES], error: null };

@@ -13,7 +13,9 @@ interface ScreenSkeletonProps {
 export const ScreenSkeleton: React.FC<ScreenSkeletonProps> = ({ type }) => {
   return (
     <div className="space-y-6 animate-pulse" aria-busy="true" aria-live="polite">
-      {type === 'orders' ? <span className="sr-only">Cargando pedidos</span> : (
+      {type === 'orders' || type === 'offers' ? (
+        <span className="sr-only">{type === 'offers' ? 'Cargando ofertas' : 'Cargando pedidos'}</span>
+      ) : (
       <div className="flex items-center justify-center gap-2.5 py-3.5 px-4 bg-white border border-[#EAE3D9] rounded-2xl shadow-2xs">
         <Loader2 className="w-4 h-4 text-[#9C4A28] animate-spin" />
         <span className="text-xs font-semibold text-[#524B43] tracking-wide">

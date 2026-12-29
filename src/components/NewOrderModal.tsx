@@ -4,7 +4,7 @@
  */
 
 import { Dropdown } from './Picker';
-import { OrderProducts, ProductSkeleton, priceCents, type OrderLine } from './OrderProducts';
+import { OrderProducts, ProductSkeleton, priceCents, validLine, needsReason, type OrderLine } from './OrderProducts';
 import React, { useState, useEffect } from 'react';
 import { Customer, CatalogItem } from '../types';
 import { frontendApiClient } from '../services/apiClient';
@@ -29,8 +29,6 @@ interface NewOrderModalProps {
   onClose: () => void;
   onSuccess: (orderId: string) => void;
 }
-
-const DEFAULT_STATUS_ID = '553b3ecf-5dce-4abc-a586-f90dbe11426d'; // PEDIDO -> Pedido recibido
 
 export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
   isOpen,
@@ -67,11 +65,11 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
   });
 
   // 3. DETALLES DEL PEDIDO (Sección 10)
-  const [notes, setNotes] = useState<string>('');
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
 
   // 4. MÉTODOS DE PAGO Y CATÁLOGO (Sección 11)
   const [paymentMethods, setPaymentMethods] = useState<CatalogItem[]>([]);
-  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<string>('f87358d3-5cb9-4b6f-af76-a1acb684a178'); // Efectivo por defecto
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<string>('');
 
   // 5. CONSENTIMIENTO (Sección 13: Comienza desmarcada en false)
   const [marketingOptIn, setMarketingOptIn] = useState<boolean>(false);
@@ -92,7 +90,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
       frontendApiClient.getCatalogItems('fcdd2a7e-fb91-4b11-8dc3-10b9fae2a300'),
     ]).then(([offers, payments]) => {
       if (cancelled) return;
-      if (!offers.success || !payments.success) throw new Error();
+      if (!offers.success || !payments.success || !payments.data.length) throw new Error();
       setLines(offers.data.map(offer => ({
         offer, quantity: offers.data.length === 1 ? 1 : 0, price: Number(offer.unit_price).toFixed(2),
       })));
@@ -106,10 +104,9 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     return () => { cancelled = true; };
   }, [isOpen, retry]);
 
-  // El contrato actual de creación admite una sola oferta.
   const selected = lines.filter(line => line.quantity > 0);
-  const orderLine = !loadingOffers && !offersError && selected.length === 1 && priceCents(selected[0]) > 0
-    ? selected[0] : null;
+  const canSave = !loadingOffers && !offersError && !!selectedPaymentMethodId &&
+    selected.length > 0 && selected.every(validLine);
 
   // Manejo de búsqueda de cliente por teléfono (Sección 9)
   const handleSearchCustomer = async (phoneToSearch?: string) => {
@@ -210,7 +207,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     phoneSearchInput.trim() ||
     foundCustomer ||
     customerNotFoundState ||
-    notes.trim() ||
+    Object.values(itemNotes).some(note => note.trim()) ||
     lines.some(line => line.quantity !== (lines.length === 1 ? 1 : 0) || line.price !== Number(line.offer.unit_price).toFixed(2))
   );
 
@@ -242,7 +239,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
       is_active: true,
     });
     setLines([]);
-    setNotes('');
+    setItemNotes({});
     setMarketingOptIn(false);
     setSubmitError(null);
     setSubmitting(false);
@@ -272,8 +269,8 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     setSubmitError(null);
 
     // Validación 1: Oferta activa
-    if (!orderLine || submitting) {
-      setSubmitError('Selecciona una sola oferta con un precio válido.');
+    if (!canSave || submitting) {
+      setSubmitError('Revisa los productos, sus precios y el método previsto.');
       return;
     }
 
@@ -336,17 +333,17 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
       return;
     }
 
-    const { offer, quantity } = orderLine;
-    const cents = priceCents(orderLine);
     const payload = {
-      offer_id: offer.offer_id,
       customer_id: finalCustomerId,
-      quantity,
-      unit_price: cents / 100,
-      total_amount: quantity * cents / 100,
       payment_method_id: selectedPaymentMethodId,
-      status_id: DEFAULT_STATUS_ID,
-      notes: notes.trim(),
+      items: selected.map(line => ({
+        offer_id: line.offer.offer_id,
+        quantity: line.quantity,
+        ...(selected.length > 1 ? { notes: itemNotes[line.offer.offer_id]?.trim() || null } : {}),
+        unit_price: priceCents(line) / 100,
+        ...(needsReason(line) ? { discount_reason: line.reason?.trim() } : {}),
+      })),
+      notes: selected.length === 1 ? itemNotes[selected[0].offer.offer_id]?.trim() || null : null,
       marketing_opt_in: marketingOptIn,
     };
 
@@ -355,16 +352,6 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     try {
       const response = await frontendApiClient.createOrder(payload);
 
-      if (!response || !response.success || !response.data || !response.data.order_id) {
-        setSubmitError(
-          response?.error?.message ||
-          'No se pudo registrar el pedido en la base de datos. Verifica los datos e intenta nuevamente.'
-        );
-        setSubmitting(false);
-        return;
-      }
-
-      // Éxito confirmado por el servidor y registrado en la base de datos
       const createdOrderId = response.data.order_id;
       resetForm();
       onSuccess(createdOrderId);
@@ -400,9 +387,6 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
                 <h2 className="font-serif font-bold text-lg text-[#231F1C]">
                   Crear Pedido
                 </h2>
-                <span className="text-[11px] text-[#7A7269]">
-                  Integración directa con Supabase · Estado inicial: Pedido recibido
-                </span>
               </div>
             </div>
             <button
@@ -730,19 +714,16 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
                 3. Detalles del Pedido
               </span>
 
-              {/* Observaciones (notes) */}
-              <div>
-                <label className="block text-xs font-medium text-[#524B43] mb-1">
-                  Observaciones (notes)
+              {selected.length === 0 && <p className="text-xs text-[#74685F]">Selecciona un producto para agregar observaciones.</p>}
+              {selected.map(({ offer }) => (
+                <label key={offer.offer_id} className="block text-xs font-medium text-[#524B43]">
+                  {selected.length === 1 ? 'Observaciones' : offer.product_name}
+                  <textarea rows={2} placeholder="Ej. 12 en punto, dejar en garita..."
+                    value={itemNotes[offer.offer_id] ?? ''}
+                    onChange={e => setItemNotes({ ...itemNotes, [offer.offer_id]: e.target.value })}
+                    className="mt-1 w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40" />
                 </label>
-                <textarea
-                  rows={2}
-                  placeholder="Ej. 12 en punto, dejar en garita..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
-              </div>
+              ))}
             </div>
 
             {/* =========================================================================
@@ -757,27 +738,21 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
                 {/* Método de pago */}
                 <div>
                   <label className="block text-xs font-medium text-[#524B43] mb-1">
-                    Método de Pago (payment_method_id) *
+                    Método de pago previsto *
                   </label>
                   {loadingOffers ? <div className="h-10 rounded-lg bg-[#EAE3D9] motion-safe:animate-pulse" /> :
                   <Dropdown label="Método de pago" value={selectedPaymentMethodId} onChange={setSelectedPaymentMethodId}
-                    options={paymentMethods.map(pm => ({ value: pm.catalog_item_id, label: `${pm.name} (${pm.code})` }))} />}
+                    options={paymentMethods.map(pm => ({ value: pm.catalog_item_id, label: pm.name }))} />}
                 </div>
 
                 {/* Estado inicial de lectura (Sección 12) */}
                 <div>
                   <label className="block text-xs font-medium text-[#524B43] mb-1">
-                    Estado Inicial del Pedido (status_id)
+                    Estado inicial por producto
                   </label>
                   <div className="px-3 py-2 text-xs bg-[#F2EDE4]/50 border border-[#DDD5C7] rounded-xl text-[#231F1C] font-semibold flex items-center justify-between">
-                    <span>Pedido recibido</span>
-                    <span className="text-[10px] font-mono text-[#7A7269]">
-                      553b3ecf...
-                    </span>
+                    <span>PEDIDO</span>
                   </div>
-                  <span className="text-[10px] text-[#7A7269] block mt-0.5">
-                    Valor fijo según especificación técnica.
-                  </span>
                 </div>
               </div>
 
@@ -809,7 +784,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={submitting || !orderLine}
+                disabled={submitting || !canSave}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#9C4A28] rounded-xl hover:bg-[#853E20] transition-colors cursor-pointer shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {submitting ? (
