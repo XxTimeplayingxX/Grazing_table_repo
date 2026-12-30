@@ -53,7 +53,7 @@ export interface SupabaseCatalogItemRow {
 }
 
 export interface SupabaseOrderRow {
-  order_items?: { quantity: number; offer_id: string; offers: { is_active: boolean } }[];
+  order_items?: { order_item_id: string; quantity: number; offer_id: string; offers: { is_active: boolean } }[];
   order_id: string;
   order_code: string | null;
   offer_id: string;
@@ -327,6 +327,7 @@ export class ServerSupabaseClient {
   public async checkAccess(token: string, requireAdmin = false): Promise<200 | 401 | 403 | 503> {
     if (!this.client) return 503;
     const { data, error } = await this.client.auth.getUser(token);
+    if (error && (!error.status || error.status >= 500 || error.status === 429)) return 503;
     if (error || !data.user) return 401;
     const profile = await this.client.from('profiles')
       .select('is_active, role').eq('user_id', data.user.id).maybeSingle();
@@ -370,18 +371,18 @@ export class ServerSupabaseClient {
         customers(customer_id,customer_code,customer_name,customer_last_name,customer_email,customer_phone,sector,block,house),
         payment_method:catalog_items!orders_payment_method_id_fkey(code,name),
         status:catalog_items!orders_status_id_fkey(code,name),
-        order_items(order_item_id,offer_id,product_name_snapshot,quantity,status_id,
-          status:catalog_items!status_id(code),offers(is_active)
-          ${orderId ? `,unit_price,subtotal,discount_reason,notes,delivery_at,
+        order_items(order_item_id,offer_id,product_name_snapshot,quantity,status_id,delivery_at,notes,
+          status:catalog_items!status_id(code),offers(is_active,image_path)
+          ${orderId ? `,unit_price,subtotal,discount_reason,
             history:order_item_history(history_id,changed_at,previous_status:previous_data->>status_id,new_status:new_data->>status_id)` : ''})
-        ${orderId ? ',order_payments(payment_id,amount,payment_method:catalog_items!payment_method_id(code,name))' : ''}
+        ${orderId ? ',order_payments(payment_id,paid_at,amount,payment_method_id,voided_at,void_reason,payment_method:catalog_items!payment_method_id(code,name),allocations:order_payment_allocations(order_item_id,amount,order_items(product_name_snapshot)))' : ''}
       `, { count: 'exact' }).eq('is_active', true)
         .eq('order_items.is_active', true)
         .order('created_at', { referencedTable: 'order_items' })
         .order('order_item_id', { referencedTable: 'order_items' });
       if (orderId) query = query.eq('order_id', orderId)
-        .is('order_payments.voided_at', null)
-        .order('paid_at', { referencedTable: 'order_payments' })
+        .order('paid_at', { referencedTable: 'order_payments', ascending: false })
+        .order('created_at', { referencedTable: 'order_payments', ascending: false })
         .order('changed_at', { referencedTable: 'order_items.history' });
       return query.order('created_at', { ascending: false })
         .order('order_id', { ascending: false }).range(from, to)
@@ -399,18 +400,31 @@ export class ServerSupabaseClient {
     for (const row of rows) {
       if (row.order_items?.length) row.quantity = row.order_items.reduce((sum, item) => sum + item.quantity, 0);
     }
-    return { data: rows, error: null };
+    // Consultar los dos niveles por lotes para evitar una petición por fila.
+    const summaries = new Map();
+    const details = new Map();
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      const ids = rows.slice(offset, offset + 100).map(row => row.order_id);
+      const [headers, lines] = await Promise.all([
+        readAll((from, to) => client.from('order_payment_summary')
+          .select('order_id,amount_paid,balance_due,payment_status', { count: 'exact' })
+          .in('order_id', ids).order('order_id').range(from, to)),
+        readAll((from, to) => client.from('order_item_payment_summary')
+          .select('order_item_id,amount_paid,balance_due,payment_status,unallocated_order_amount', { count: 'exact' })
+          .in('order_id', ids).order('order_item_id').range(from, to)),
+      ]);
+      headers.data.forEach(header => summaries.set(header.order_id, header));
+      lines.data.forEach(line => details.set(line.order_item_id, line));
+    }
+    return { data: rows.map(row => ({
+      ...row, payment_summary: summaries.get(row.order_id),
+      order_items: row.order_items?.map(item => ({ ...item, payment_summary: details.get(item.order_item_id) })),
+    })), error: null };
   }
 
   public async getOrder(orderId: string) {
-    const [orders, summary] = await Promise.all([
-      this.getOrders(undefined, orderId),
-      this.client!.from('order_payment_summary').select('amount_paid,balance_due,payment_status')
-        .eq('order_id', orderId).maybeSingle(),
-    ]);
-    if (summary.error) throw new Error(summary.error.message);
-    const row = orders.data[0];
-    return { data: row ? { ...row, payment_summary: summary.data } : null, error: null };
+    const orders = await this.getOrders(undefined, orderId);
+    return { data: orders.data[0] ?? null, error: null };
   }
 
   /**
@@ -747,7 +761,8 @@ export class ServerSupabaseClient {
       order_cutoff_at?: string;
       delivery_at?: string;
       is_active?: boolean;
-    }
+    },
+    image?: Buffer
   ): Promise<{ data: SupabaseOfferRow | null; error: string | null }> {
     // Filtrar estrictamente solo los campos permitidos
     const allowedUpdates: Record<string, any> = {};
@@ -760,14 +775,29 @@ export class ServerSupabaseClient {
 
     if (this.client && this.hasServerSecret()) {
       try {
-        const { data, error } = await this.client
+        if (image) {
+          if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(offerId)) {
+            throw new Error('Identificador de oferta inválido.');
+          }
+          const path = `offers/${offerId}/${randomUUID()}.jpg`;
+          const uploaded = await this.client.storage.from('images').upload(path, image, {
+            contentType: 'image/jpeg', upsert: false,
+          });
+          if (uploaded.error || uploaded.data?.path !== path) throw new Error('No se pudo subir la portada.');
+          allowedUpdates.image_path = path;
+        }
+        const { data, error, status } = await this.client
           .from('offers')
           .update(allowedUpdates)
           .eq('offer_id', offerId)
           .select(offerFields)
           .single();
 
+        if (error && allowedUpdates.image_path && status >= 400 && status < 500 && status !== 406) {
+          await this.client.storage.from('images').remove([allowedUpdates.image_path]);
+        }
         if (!error && data?.offer_id === offerId &&
+            (!image || data.image_path === allowedUpdates.image_path) &&
             (updates.is_active === undefined || data.is_active === updates.is_active)) {
           return { data, error: null };
         }

@@ -238,15 +238,13 @@ export const OffersView: React.FC<OffersViewProps> = ({ onOfferUpdated, canManag
   // Escape key handling for all modals in OffersView
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isEditModalOpen) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         if (showExitConfirm) {
           setShowExitConfirm(false);
         } else if (showNewOfferModal) {
           attemptCloseNewOffer();
-        } else if (isEditModalOpen) {
-          setIsEditModalOpen(false);
-          setEditingOffer(null);
         } else if (offerToActivate) {
           setOfferToActivate(null);
         } else if (offerToDeactivate) {
@@ -335,10 +333,11 @@ export const OffersView: React.FC<OffersViewProps> = ({ onOfferUpdated, canManag
   // 2. PATCH /api/offers/:id - Edición de oferta existente
   const handleSaveEditOffer = async (
     offerId: string,
-    data: EditOfferFormData
+    data: EditOfferFormData,
+    image: File | null
   ): Promise<boolean> => {
     try {
-      const response = await frontendApiClient.updateOffer(offerId, data);
+      const response = await frontendApiClient.updateOffer(offerId, data, image);
       if (response && response.success) {
         showToast(`Oferta "${data.product_name}" actualizada exitosamente.`);
         await fetchOffers(dateFilter);

@@ -1,3 +1,5 @@
+import { PaymentStatus } from './OrderIndicators';
+import { Note } from './OrderIndicators';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -20,6 +22,7 @@ import {
 } from '../types';
 import { useGrazingStore } from '../services/store';
 import { frontendApiClient } from '../services/apiClient';
+import './OrderDetailDrawer.css';
 import { PaymentDetail } from './PaymentDetail';
 import {
   X,
@@ -36,6 +39,7 @@ import {
 } from 'lucide-react';
 
 interface OrderDetailDrawerProps {
+  canManagePayments?: boolean;
   order: Order | null;
   onClose: () => void;
   onOrderUpdated?: () => void;
@@ -45,19 +49,16 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   order,
   onClose,
   onOrderUpdated,
+  canManagePayments,
 }) => {
   const { currentOperator } = useGrazingStore();
 
   const [liveOrder, setLiveOrder] = useState<Order | null>(order);
   const request = React.useRef(0);
+  const [stale, setStale] = useState(true);
   const [loadingTimeline, setLoadingTimeline] = useState<boolean>(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [statusError, setStatusError] = useState<string | null>(null);
-
-  // Responsive width listener
-  const [windowWidth, setWindowWidth] = useState<number>(
-    typeof window !== 'undefined' ? window.innerWidth : 1024
-  );
 
   const refreshLiveOrderAndTimeline = useCallback(async (orderId: string) => {
     if (!orderId) return;
@@ -70,13 +71,15 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
       if (version !== request.current) return;
       if (freshOrderRes && freshOrderRes.success && freshOrderRes.data) {
         setLiveOrder(freshOrderRes.data);
+        setStale(false);
       } else {
         throw new Error("No se encontró el pedido");
       }
-    } catch {
+    } catch (err) {
       if (version !== request.current) return;
-      setStatusError('No se pudo actualizar el detalle. Recarga el pedido antes de continuar.');
-      setLiveOrder(null);
+      setStale(true);
+      setStatusError(err instanceof Error && err.message.includes('sesión') ? err.message : 'No se pudo actualizar el detalle. Recarga antes de continuar.');
+
     } finally {
       if (version === request.current) setLoadingTimeline(false);
     }
@@ -93,15 +96,6 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
     }
     return () => { request.current++; };
   }, [order?.order_id, order?.status_id, order?.updated_at, refreshLiveOrderAndTimeline]);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setWindowWidth(window.innerWidth);
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   // Escape key listener to close drawer
   useEffect(() => {
@@ -156,7 +150,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
     }
   };
 
-  const isMobile = windowWidth < 768;
+
 
   return (
     <div
@@ -168,8 +162,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
       }}
     >
       <div
-        style={{ width: isMobile ? '100%' : '50%' }}
-        className="bg-[#FAF8F5] border-l border-[#EAE3D9] h-full flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-right duration-250 transition-all"
+        className="bg-[#FAF8F5] border-l border-[#EAE3D9] h-full flex flex-col shadow-2xl overflow-hidden order-sidebar w-full md:w-[clamp(36rem,50vw,54rem)]"
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
@@ -212,7 +205,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
         </div>
 
         {/* Contenido con scroll */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-4">
           <div className="space-y-3" aria-busy={loadingTimeline}>
             {items.map((item, index) => {
               const code = item.status?.code ?? ORDER_STATUS_ID_TO_CODE[item.status_id];
@@ -221,7 +214,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               return (
                 <details key={item.order_item_id} open={index === 0}
                   className="group rounded-2xl border border-[#EAE3D9] bg-white px-4 text-xs">
-                  <summary className="flex list-none items-center gap-2 cursor-pointer py-4">
+                  <summary className="flex flex-wrap list-none items-center gap-2 cursor-pointer py-4">
                     <ChevronRight size={15} className="group-open:rotate-90 transition-transform shrink-0" />
                     <span className="flex-1 min-w-0 wrap-anywhere">
                       <strong className="block text-sm">{item.product_name_snapshot}</strong>
@@ -231,17 +224,17 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                   </summary>
                   <div className="space-y-3 border-t border-[#EAE3D9] py-3">
                     {loadingTimeline ? <div className="h-16 bg-[#F2EDE4] rounded-lg motion-safe:animate-pulse" /> :
-                      events.length ? <ol>{events.map(h => (
-                        <li key={h.history_id} className="relative flex gap-2 items-center py-2 before:absolute before:left-[7px] before:top-6 before:h-4 before:border-l before:border-[#DDD5C7] last:before:hidden">
+                      events.length ? <ol>{events.map((h, i) => (
+                        <li key={h.history_id} style={{ animationDelay: `${Math.min(i, 8) * 110}ms` }} className="order-event relative flex gap-2 items-center py-2 before:absolute before:left-[7px] before:top-6 before:h-4 before:border-l before:border-[#DDD5C7] last:before:hidden">
                           <CheckCircle2 size={15} className="text-green-700" />
                           <time dateTime={h.changed_at} title={new Date(h.changed_at).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' })}>{time.format(new Date(h.changed_at))}</time>
                           · {labels[ORDER_STATUS_ID_TO_CODE[h.new_status!]] ?? 'Estado actualizado'}
                         </li>
                       ))}</ol> : <p className="text-[#74685F]">Sin historial registrado.</p>}
-                    {item.notes && <p className="rounded-lg bg-[#FAF8F5] p-2 wrap-anywhere">{item.notes}</p>}
+                    <Note text={item.notes} />
                     <div className="flex justify-between items-center">
                       {item.subtotal != null && <strong>{item.quantity} × ${Number(item.unit_price).toFixed(2)} = ${Number(item.subtotal).toFixed(2)}</strong>}
-                      {next && item.history && <button disabled={isUpdatingStatus || loadingTimeline} onClick={() => handleAction(item.order_item_id, next)}
+                      {next && item.history && <button disabled={isUpdatingStatus || loadingTimeline || stale} onClick={() => handleAction(item.order_item_id, next)}
                         className="rounded-lg bg-[#9C4A28] text-white px-3 py-2 disabled:opacity-50 cursor-pointer">
                         {next === 'PREPARACION' ? 'Iniciar preparación' : next === 'ENVIADO' ? 'Marcar enviado' : 'Marcar entregado'}
                       </button>}
@@ -260,15 +253,16 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 
           </div>
 
+          <div className="order-contact-grid">
           {/* Cliente */}
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-3 sm:p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#9C4A28] uppercase tracking-wider">
               <User className="w-3.5 h-3.5" />
               <span>Cliente</span>
             </div>
 
             <div className="space-y-1.5">
-              <p className="font-semibold text-base sm:text-lg text-[#231F1C]">
+              <p className="font-semibold text-base text-[#231F1C]">
                 {getOrderCustomerName(activeOrder)}
               </p>
 
@@ -297,7 +291,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
           </div>
 
           {/* Ubicación */}
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-3 sm:p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#9C4A28] uppercase tracking-wider">
               <MapPin className="w-3.5 h-3.5" />
               <span>Ubicación</span>
@@ -309,26 +303,29 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div className="bg-[#FAF8F5] p-2.5 rounded-xl border border-[#F2EDE4]">
-                  <span className="text-[11px] text-[#7A7269] block">Manzana (block)</span>
+                  <span className="text-[11px] text-[#7A7269] block">Manzana</span>
                   <span className="font-medium text-sm text-[#231F1C]">{getOrderBlock(activeOrder)}</span>
                 </div>
                 <div className="bg-[#FAF8F5] p-2.5 rounded-xl border border-[#F2EDE4]">
-                  <span className="text-[11px] text-[#7A7269] block">Villa / Casa (house)</span>
+                  <span className="text-[11px] text-[#7A7269] block">Villa / Casa</span>
                   <span className="font-medium text-sm text-[#231F1C]">{getOrderHouse(activeOrder)}</span>
                 </div>
               </div>
             </div>
           </div>
 
+          </div>
+
           {/* Detalle del Pedido */}
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-3 sm:p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#9C4A28] uppercase tracking-wider">
               <Receipt className="w-3.5 h-3.5" />
-              <span>Detalle</span>
+              <span className="flex-1">Información de pago</span>
+              <PaymentStatus summary={activeOrder.payment_summary} />
             </div>
 
             <div className="space-y-2">
-              <PaymentDetail key={activeOrder.order_id} order={activeOrder} onSaved={async () => {
+              <PaymentDetail canManage={canManagePayments} disabled={loadingTimeline || stale || isUpdatingStatus} key={activeOrder.order_id} order={activeOrder} onSaved={async () => {
                 await refreshLiveOrderAndTimeline(activeOrder.order_id);
                 onOrderUpdated?.();
               }} />

@@ -8,13 +8,32 @@ import { Order, OrderStatus, Offer, Customer, CatalogItem } from '../types';
 import { readApiResponse, readCustomerResponse } from './readApiResponse';
 import { getSupabaseBrowserClient } from './supabaseBrowserClient';
 
+function offerBody(offerData: object, image?: File | null) {
+  let body: FormData | string;
+  const headers = new Headers({ Accept: 'application/json' });
+  if (image) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(offerData)) {
+      if (value !== undefined) form.append(key, String(value));
+    }
+    form.append('image', image);
+    body = form;
+  } else {
+    headers.set('Content-Type', 'application/json');
+    body = JSON.stringify(offerData);
+  }
+  return { headers, body };
+}
+
 async function apiFetch(path: string, options: RequestInit) {
   const headers = new Headers(options.headers);
   if (path !== '/api/health') {
     const { data: { session } } = await getSupabaseBrowserClient().auth.getSession();
     if (session) headers.set('Authorization', 'Bearer ' + session.access_token);
   }
-  return fetch(path, { ...options, headers });
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401 && path.startsWith('/api/orders/')) throw new Error('No se pudo validar la sesión. Vuelve a iniciar sesión si el problema continúa.');
+  return response;
 }
 
 export const ENABLE_MOCKS = false;
@@ -93,10 +112,26 @@ export const frontendApiClient = {
     return readApiResponse(res);
   },
 
-  async recordPayment(order_id: string, payment_method_id: string, amount: number) {
-    const { error } = await getSupabaseBrowserClient().from('order_payments')
-      .insert({ order_id, payment_method_id, amount });
-    if (error) throw new Error(error.message);
+  async revisePayment(orderId: string, paymentId: string,
+    change: { itemId: string; methodId: string; amount: number } | null) {
+    const { data, error } = await getSupabaseBrowserClient().rpc('revise_order_payment', {
+      p_order_id: orderId, p_payment_id: paymentId, p_action: change ? 'replace' : 'void',
+      p_order_item_id: change?.itemId ?? null, p_payment_method_id: change?.methodId ?? null,
+      p_amount: change?.amount ?? null,
+    });
+    if (error || !data) throw new Error(error?.message || 'No se pudo confirmar el cambio del cobro.');
+    return data;
+  },
+
+  async recordItemPayment(orderId: string, itemId: string, methodId: string, amount: number) {
+    const { data, error } = await getSupabaseBrowserClient().rpc('record_order_item_payment', {
+      p_order_id: orderId,
+      p_order_item_id: itemId,
+      p_payment_method_id: methodId,
+      p_amount: amount,
+    });
+    if (error || !data) throw new Error(error?.message || 'No se pudo confirmar el cobro. Actualiza antes de reintentar.');
+    return data;
   },
 
   // La RPC necesita el JWT del operador para aplicar permisos y auditoría.
@@ -200,19 +235,7 @@ export const frontendApiClient = {
     delivery_at: string;
     is_active?: boolean;
   }, image?: File | null): Promise<ApiResponse<Offer>> {
-    let body: FormData | string;
-    const headers = new Headers({ Accept: 'application/json' });
-    if (image) {
-      const form = new FormData();
-      for (const [key, value] of Object.entries(offerData)) {
-        if (value !== undefined) form.append(key, String(value));
-      }
-      form.append('image', image);
-      body = form;
-    } else {
-      headers.set('Content-Type', 'application/json');
-      body = JSON.stringify(offerData);
-    }
+    const { headers, body } = offerBody(offerData, image);
     const res = await apiFetch(image ? '/api/offers/with-image' : '/api/offers', { method: 'POST', headers, body });
     const result = await readApiResponse<Offer>(res);
     if (!result.data?.offer_id || (image && !result.data.image_path)) {
@@ -239,17 +262,17 @@ export const frontendApiClient = {
       order_cutoff_at?: string;
       delivery_at?: string;
       is_active?: boolean;
-    }
+    },
+    image?: File | null
   ): Promise<ApiResponse<Offer>> {
     const res = await apiFetch(`/api/offers/${encodeURIComponent(offerId)}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify(data),
+      method: 'PATCH', ...offerBody(data, image),
     });
-    return readApiResponse(res);
+    const result = await readApiResponse<Offer>(res);
+    if (result.data?.offer_id !== offerId || (image && !result.data.image_path)) {
+      throw new Error('No se pudo confirmar la actualización de la oferta.');
+    }
+    return result;
   },
 
   /**

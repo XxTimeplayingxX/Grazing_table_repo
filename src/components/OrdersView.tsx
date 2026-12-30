@@ -1,3 +1,6 @@
+import { EditOrder } from './EditOrder';
+import { Pencil } from 'lucide-react';
+import { DeliveryTime, Note, PaymentStatus } from './OrderIndicators';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -64,23 +67,23 @@ function ExpandedItems({ detail, failed, mobile = false }: { detail: Order | nul
       <div role="status" aria-label="Cargando productos" className="space-y-3 motion-safe:animate-pulse">
         {[0, 1].map(n => <div key={n} className="h-5 rounded-md bg-[#EAE3D9]" />)}
       </div>;
-    return mobile ? content : <tr><td colSpan={9} className="p-3">{content}</td></tr>;
+    return mobile ? content : <tr><td colSpan={10} className="p-3">{content}</td></tr>;
   }
   return <>{items.map((item, i) => {
-    const label = `Pedido ${i + 1} de ${items.length}`;
+    const label = <span className="inline-flex flex-wrap gap-1 items-center">Pedido {i + 1} de {items.length} · <DeliveryTime value={item.delivery_at} /></span>;
     const code = item.status.code;
     const badge = <strong className={code === 'ENTREGADO' ? 'text-green-700' : 'text-orange-700'}>● {code}</strong>;
     return mobile ? (
       <div key={item.order_item_id} className="bg-[#FAF8F5] rounded-lg p-3 text-xs space-y-1">
         <div className="flex justify-between">{label}{badge}</div>
         <strong>{item.quantity} × {item.product_name_snapshot}</strong>
-        {item.notes && <p className="wrap-anywhere">{item.notes}</p>}
+        <div><PaymentStatus summary={item.payment_summary} /> <Note text={item.notes} /></div>
       </div>
     ) : (
       <tr key={item.order_item_id} className="bg-[#FAF8F5] text-[11px] [&>td]:px-3 [&>td]:py-2.5">
         <td><span className="ml-6 border-l border-[#DDD5C7] pl-3 text-[#74685F]">{label}</span></td>
-        <td>{getOrderPaymentMethodName(detail)}</td><td>{badge}</td>
-        <td className="max-w-44 wrap-anywhere">{item.notes || '—'}</td><td>—</td><td>—</td>
+        <td>{getOrderPaymentMethodName(detail)}</td><td><PaymentStatus summary={item.payment_summary} /></td><td>{badge}</td>
+        <td className="max-w-44 wrap-anywhere">{item.notes ? <Note text={item.notes} /> : '—'}</td><td>—</td><td>—</td>
         <td><b className="rounded bg-[#F2EDE4] px-2 py-1">{item.quantity}</b></td>
         <td className="max-w-44 wrap-anywhere">{item.product_name_snapshot}</td><td />
       </tr>
@@ -130,6 +133,13 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   refreshTrigger,
   onOpenDesignSheet,
 }) => {
+  const [editing, setEditing] = useState<string | null>(null);
+  const editButton = (order: Order) => (
+    <button type="button" onClick={event => { event.stopPropagation(); setEditing(order.order_id); }}
+      className="inline-flex items-center justify-center gap-1 mr-1.5 px-2 py-1.5 text-xs font-medium text-[#9C4A28] bg-white border border-[#DDD5C7] rounded-lg hover:bg-orange-50 cursor-pointer">
+      <Pencil size={13} /> Editar
+    </button>
+  );
   // Estados de datos remotos desde Supabase (/api/orders)
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -229,7 +239,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
         const sector = getOrderSector(order).toLowerCase();
         const phone = getOrderPhone(order).toLowerCase();
         const product = getOrderProductName(order).toLowerCase();
-        const notes = (order.notes || '').toLowerCase();
+        const notes = [order.notes, ...(order.order_items ?? []).map(i => i.notes)].join(' ').toLowerCase();
 
         if (
           !clientName.includes(q) &&
@@ -313,6 +323,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200">
+      {editing && <EditOrder orderId={editing} onClose={() => setEditing(null)}
+        onSaved={() => { setEditing(null); fetchOrders(); }} />}
       {/* CABECERA PRINCIPAL */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -602,7 +614,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                 <div className="overflow-x-auto max-w-full">
                   <table className="w-full text-left min-w-[975px]">
                     <thead className="bg-[#FAF8F5] text-[11px] text-[#7A7269] uppercase tracking-wide">
-                      <tr>{['Ubicación','Método de pago','Estado','Observaciones','Cliente','Teléfono','Platos','Producto','Acción'].map(title =>
+                      <tr>{['Ubicación','Método de pago','Cobro','Estado','Observaciones','Cliente','Teléfono','Platos','Producto','Acción'].map(title =>
                         <th key={title} className="px-3 py-4 font-semibold">{title}</th>)}</tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2EDE4] text-xs">
@@ -615,12 +627,16 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                             <td className="font-medium"><div className="flex gap-1 items-center">
                               {expander(order)}
                               <MapPin size={14} className="text-[#9C4A28] shrink-0" />
-                              {getOrderSector(order)} · Mz. {getOrderBlock(order)} · V. {getOrderHouse(order)}
+                              <div>{getOrderSector(order)} · Mz. {getOrderBlock(order)} · V. {getOrderHouse(order)}
+                                {items.length === 1 && <div><DeliveryTime value={items[0].delivery_at} /></div>}
+                              </div>
                             </div></td>
                             <td><Payment order={order} /></td>
+                            <td><PaymentStatus summary={order.payment_summary} /></td>
                             <td><DeliveryStatus order={order} /></td>
-                            <td className="max-w-44 wrap-anywhere">{order.notes?.trim()
-                              ? <span className="inline-block bg-orange-50 text-orange-800 rounded-md px-2 py-1">{order.notes}</span> : '—'}</td>
+                            <td className="max-w-44 wrap-anywhere">{items.length > 1
+                              ? <span className="text-[#8C827A]">Ver detalle</span>
+                              : <Note text={order.notes || items[0]?.notes} />}</td>
                             <td>{getOrderCustomerName(order)}</td>
                             <td>{getOrderPhone(order)}</td>
                             <td><span className="bg-[#F2EDE4] font-semibold rounded px-2 py-1">{order.quantity}</span></td>
@@ -630,6 +646,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                             </td>
                             {/* Acciones */}
                             <td className="py-3.5 px-4 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#FAF8F5] transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.04)]">
+                              {editButton(order)}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -670,7 +687,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   const house = getOrderHouse(order);
                   const phone = getOrderPhone(order);
                   const product = getOrderProductName(order);
-                  const notes = order.notes && order.notes.trim() ? order.notes.trim() : null;
+                  const items = order.order_items ?? [];
 
                   return (
                     <div
@@ -706,11 +723,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                           </div>
                         </div>
 
-                        {notes && (
-                          <div className="text-xs bg-white border border-[#F3E5D8] text-[#9C4A28] p-2 rounded-lg">
-                            <strong className="font-semibold">Observaciones:</strong> {notes}
-                          </div>
-                        )}
+                        <div className="flex flex-wrap gap-2 items-center text-xs">
+                          <PaymentStatus summary={order.payment_summary} />
+                          {items.length > 1 ? <span className="text-stone-500">Ver detalle</span> :
+                            <><DeliveryTime value={items[0]?.delivery_at} /><Note text={order.notes || items[0]?.notes} /></>}
+                        </div>
                       </div>
 
                       {/* SEGUNDO BLOQUE: CLIENTE Y DETALLES DEL PEDIDO */}
@@ -742,6 +759,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                       {expanded === order.order_id && <ExpandedItems mobile detail={detail} failed={failed} />}
                       {/* Botón Ver Detalle */}
                       <div className="pt-2 border-t border-[#F2EDE4] flex justify-end">
+                        {editButton(order)}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();

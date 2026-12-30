@@ -275,7 +275,7 @@ app.post('/api/offers/:id/deactivate', async (req: Request, res: Response) => {
 });
 
 // 8b. PATCH /api/offers/:id - Editar campos permitidos de oferta o desactivar
-app.patch('/api/offers/:id', async (req: Request, res: Response) => {
+app.patch('/api/offers/:id', parseOfferUpload, async (req, res) => {
   try {
     const offerId = req.params.id;
     const body = req.body || {};
@@ -285,9 +285,9 @@ app.patch('/api/offers/:id', async (req: Request, res: Response) => {
     if (body.unit_price !== undefined) updates.unit_price = Number(body.unit_price);
     if (body.order_cutoff_at !== undefined) updates.order_cutoff_at = String(body.order_cutoff_at).trim();
     if (body.delivery_at !== undefined) updates.delivery_at = String(body.delivery_at).trim();
-    if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
+    if (body.is_active !== undefined) updates.is_active = body.is_active === true || body.is_active === 'true';
 
-    const result = await serverSupabaseClient.updateOffer(offerId, updates);
+    const result = await serverSupabaseClient.updateOffer(offerId, updates, res.locals.offerImage);
     res.json({
       success: !result.error,
       data: result.data,

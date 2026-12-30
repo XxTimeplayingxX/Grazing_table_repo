@@ -124,7 +124,15 @@ export interface OrderStatusRef {
  * Contrato oficial de lectura de pedidos (Supabase Orders con relaciones)
  * Conforme a la sección 4 de la especificación técnica.
  */
+export interface PaymentSummary {
+  amount_paid: number | null;
+  balance_due: number | null;
+  payment_status: 'PAGADO' | 'PARCIAL' | 'PENDIENTE' | 'SIN_ASIGNAR' | 'SIN_VERIFICAR';
+}
+
 export interface OrderItem {
+  offers?: { image_path?: string | null };
+  payment_summary?: PaymentSummary & { unallocated_order_amount: number };
   history?: { history_id: string; changed_at: string; previous_status: string | null; new_status: string | null }[];
   order_item_id: string;
   offer_id: string;
@@ -139,11 +147,22 @@ export interface OrderItem {
   delivery_at: string | null;
 }
 
+export interface OrderPayment {
+  payment_id: string;
+  payment_method_id: string;
+  payment_method: OrderPaymentMethodRef;
+  amount: number;
+  paid_at: string;
+  voided_at: string | null;
+  void_reason: string | null;
+  allocations: { order_item_id: string; amount: number; order_items?: { product_name_snapshot: string } }[];
+}
+
 export interface Order {
   updated_at?: string;
   order_items?: OrderItem[];
-  order_payments?: { payment_id: string; amount: number; payment_method: OrderPaymentMethodRef }[];
-  payment_summary?: { amount_paid: number | null; balance_due: number | null; payment_status: string };
+  order_payments?: OrderPayment[];
+  payment_summary?: PaymentSummary;
   order_id: string;
   order_code?: string | null;
   offer_id: string;

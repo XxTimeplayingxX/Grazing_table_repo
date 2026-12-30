@@ -139,6 +139,7 @@ function AppContent() {
 
         {/* Order Detail Drawer (Lateral Panel) */}
         <OrderDetailDrawer
+          canManagePayments={profile?.role === 'ADMIN'}
           order={activeSelectedOrder}
           onClose={() => setSelectedOrder(null)}
           onOrderUpdated={triggerRefresh}

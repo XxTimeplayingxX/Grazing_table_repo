@@ -1,3 +1,4 @@
+import { DatePicker, TimePicker } from './DateTimePicker';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -91,9 +92,14 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     ]).then(([offers, payments]) => {
       if (cancelled) return;
       if (!offers.success || !payments.success || !payments.data.length) throw new Error();
-      setLines(offers.data.map(offer => ({
-        offer, quantity: offers.data.length === 1 ? 1 : 0, price: Number(offer.unit_price).toFixed(2),
-      })));
+      setLines(offers.data.map(offer => {
+        const instant = Date.parse(offer.delivery_at);
+        const local = Number.isFinite(instant) ? new Date(instant - 5 * 3600000).toISOString() : '';
+        return {
+          date: local.slice(0, 10), time: local.slice(11, 16),
+          offer, quantity: offers.data.length === 1 ? 1 : 0, price: Number(offer.unit_price).toFixed(2),
+        };
+      }));
       setPaymentMethods(payments.data);
       if (payments.data.length) setSelectedPaymentMethodId(payments.data[0].catalog_item_id);
     }).catch(() => {
@@ -106,7 +112,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
 
   const selected = lines.filter(line => line.quantity > 0);
   const canSave = !loadingOffers && !offersError && !!selectedPaymentMethodId &&
-    selected.length > 0 && selected.every(validLine);
+    selected.length > 0 && selected.every(line => validLine(line) && line.date && line.time);
 
   // Manejo de búsqueda de cliente por teléfono (Sección 9)
   const handleSearchCustomer = async (phoneToSearch?: string) => {
@@ -339,6 +345,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
       items: selected.map(line => ({
         offer_id: line.offer.offer_id,
         quantity: line.quantity,
+        delivery_at: `${line.date}T${line.time}:00-05:00`,
         ...(selected.length > 1 ? { notes: itemNotes[line.offer.offer_id]?.trim() || null } : {}),
         unit_price: priceCents(line) / 100,
         ...(needsReason(line) ? { discount_reason: line.reason?.trim() } : {}),
@@ -715,14 +722,30 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
               </span>
 
               {selected.length === 0 && <p className="text-xs text-[#74685F]">Selecciona un producto para agregar observaciones.</p>}
-              {selected.map(({ offer }) => (
-                <label key={offer.offer_id} className="block text-xs font-medium text-[#524B43]">
-                  {selected.length === 1 ? 'Observaciones' : offer.product_name}
+              {selected.map(({ offer, date, time, quantity }, index) => (
+                <div key={offer.offer_id} className="space-y-3 border-t border-[#EAE3D9] pt-3 text-xs">
+                  <div className="flex justify-between gap-2"><strong>{offer.product_name}</strong><span>Detalle {index + 1}</span></div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>Fecha de entrega
+                      <DatePicker required label={`Fecha de entrega de ${offer.product_name}`} value={date}
+                        onChange={date => setLines(prev => prev.map(l => l.offer === offer ? { ...l, date } : l))} />
+                    </div>
+                    <div>Hora de entrega
+                      <TimePicker label={`Hora de entrega de ${offer.product_name}`} value={time}
+                        onChange={time => setLines(prev => prev.map(l => l.offer === offer ? { ...l, time } : l))} />
+                    </div>
+                  </div>
+                  <label className="block font-medium text-[#524B43]">Observaciones
                   <textarea rows={2} placeholder="Ej. 12 en punto, dejar en garita..."
                     value={itemNotes[offer.offer_id] ?? ''}
                     onChange={e => setItemNotes({ ...itemNotes, [offer.offer_id]: e.target.value })}
                     className="mt-1 w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40" />
-                </label>
+                  </label>
+                  <div className="flex justify-between text-[#74685F]">
+                    <span>{quantity} × ${(priceCents(selected[index]) / 100).toFixed(2)}</span>
+                    <strong>Subtotal ${(quantity * priceCents(selected[index]) / 100).toFixed(2)}</strong>
+                  </div>
+                </div>
               ))}
             </div>
 

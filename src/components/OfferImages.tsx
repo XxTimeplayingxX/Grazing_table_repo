@@ -15,7 +15,7 @@ function OfferPhoto({ url, alt, onError }: { url: string | null; alt: string; on
   );
 }
 
-export function OfferImages({ offer, thumbnail, animate }: { offer: Offer; thumbnail?: boolean; animate?: boolean }) {
+export function OfferImages({ offer, thumbnail, animate }: { offer: Pick<Offer, 'offer_id' | 'product_name' | 'image_path' | 'image_url' | 'image_urls'>; thumbnail?: boolean; animate?: boolean }) {
   const [loaded, setLoaded] = useState<string>();
   const [failed, setFailed] = useState<string[]>([]);
   const [cover, setCover] = useState<{ path: string; url: string } | null>(null);

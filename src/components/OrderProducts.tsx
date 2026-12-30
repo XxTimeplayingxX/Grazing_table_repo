@@ -2,7 +2,7 @@ import { Minus, Plus } from 'lucide-react';
 import type { Offer } from '../types';
 import { OfferImages } from './OfferImages';
 
-export type OrderLine = { offer: Offer; quantity: number; price: string; reason?: string };
+export type OrderLine = { offer: Offer; quantity: number; price: string; date: string; time: string; reason?: string };
 
 export function priceCents(line: OrderLine) {
   return Math.round(Number(line.price.replace(',', '.')) * 100) || 0;
