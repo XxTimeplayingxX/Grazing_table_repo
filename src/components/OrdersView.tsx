@@ -301,7 +301,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   const pagination = usePagination(filteredOrders, JSON.stringify([offerScope, filterDateFrom, filterDateTo, sortOrder, statusFilter, searchQuery]));
 
   // Los totales abarcan el resultado filtrado completo.
-  const totalDishes = useMemo(() => {
+  const totalUnits = useMemo(() => {
     return filteredOrders.reduce((sum, o) => sum + (Number(o.quantity) || 0), 0);
   }, [filteredOrders]);
 
@@ -332,14 +332,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
             <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#231F1C]">
               Pedidos
             </h1>
-            {/* Resumen: X pedidos · Y platos */}
+            {/* Resumen: X pedidos · Y unidades */}
             {!loading && !error && (
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-[#FAF5F0] border border-[#F3E5D8] text-[#9C4A28] shadow-2xs">
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>
                   {filteredOrders.length}{' '}
-                  {filteredOrders.length === 1 ? 'pedido' : 'pedidos'} · {totalDishes}{' '}
-                  {totalDishes === 1 ? 'plato' : 'platos'}
+                  {filteredOrders.length === 1 ? 'pedido' : 'pedidos'} · {totalUnits}{' '}
+                  {totalUnits === 1 ? 'unidad' : 'unidades'}
                 </span>
               </div>
             )}
@@ -614,7 +614,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                 <div className="overflow-x-auto max-w-full">
                   <table className="w-full text-left min-w-[975px]">
                     <thead className="bg-[#FAF8F5] text-[11px] text-[#7A7269] uppercase tracking-wide">
-                      <tr>{['Ubicación','Método de pago','Cobro','Estado','Observaciones','Cliente','Teléfono','Platos','Producto','Acción'].map(title =>
+                      <tr>{['Ubicación','Método de pago','Cobro','Estado','Observaciones','Cliente','Teléfono','Unidades','Producto','Acción'].map(title =>
                         <th key={title} className="px-3 py-4 font-semibold">{title}</th>)}</tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2EDE4] text-xs">

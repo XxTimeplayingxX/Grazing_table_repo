@@ -1,539 +1,246 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
+import { useEffect, useState } from 'react';
+import { ArrowRight, Banknote, ChevronDown, Clock, CreditCard, Eye, Plus, RefreshCw, ShoppingBag, Tag, TrendingUp, Truck, Wallet } from 'lucide-react';
+import { frontendApiClient as api } from '../services/apiClient';
+import { getOrderCustomerName, getOrderProductName, type ActiveTab, type Offer, type Order } from '../types';
+import { DatePicker } from './DateTimePicker';
 import { OfferImages } from './OfferImages';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  ActiveTab,
-  Order,
-  Offer,
-  getOrderCustomerName,
-  getOrderProductName,
-  getOrderStatusCode,
-  getOrderStatusName,
-} from '../types';
-import { useGrazingStore } from '../services/store';
-import { frontendApiClient } from '../services/apiClient';
-import { StatusBadge } from './StatusBadge';
 import { ScreenSkeleton } from './ScreenSkeleton';
-import {
-  Plus,
-  User,
-  ChevronRight,
-  Clock,
-  Calendar,
-  AlertCircle,
-  RefreshCw,
-} from 'lucide-react';
 
-interface DashboardMetrics {
-  total_orders: number;
-  total_quantity: number;
-  total_sales: number;
-  by_status: {
-    PEDIDO: number;
-    PREPARACION: number;
-    ENVIADO: number;
-    ENTREGADO: number;
-  };
-}
-
-interface DashboardData {
-  active_offer: Offer | null;
-  active_offers?: Offer[];
-  metrics: DashboardMetrics;
-  latest_orders: Order[];
-}
-
-interface DashboardViewProps {
+type Props = {
   onNavigate: (tab: ActiveTab) => void;
   onOpenNewOrder: () => void;
   onSelectOrder: (order: Order) => void;
   refreshTrigger?: number;
+};
+type Operation = {
+  id: string; order_id: string; code: string; name: string; customer: string;
+  quantity: number; status: string; due: string | null;
+};
+type Dashboard = {
+  metrics: { total_orders: number; total_quantity: number; total_sales: number; collected: number;
+    pending: number; unknown: number; preparing: number; by_status: Record<string, number> };
+  ranking: { offer_id: string; name: string; units: number; orders: number; sales: number; statuses: Record<string, number> }[];
+  distribution: { method: string; amount: number }[];
+  active_offers: Offer[]; latest_orders: Order[]; operations: Operation[];
+};
+
+const money = (n: number) => '$' + n.toFixed(2);
+const stamp = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const when = (s?: string | null) => s ? stamp.format(new Date(s)) : 'Sin horario';
+const today = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+const stages = [
+  ['PEDIDO', 'En espera', 'bg-[#9C4A28]'], ['PREPARACION', 'En cocina', 'bg-orange-500'],
+  ['ENVIADO', 'En ruta', 'bg-yellow-600'], ['ENTREGADO', 'Finalizados', 'bg-emerald-600'],
+];
+const panel = 'bg-white border border-[#EAE3D9] rounded-2xl p-4 sm:p-5 shadow-xs min-w-0';
+const heading = 'font-serif font-bold text-lg text-[#231F1C]';
+const button = 'inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer border border-[#DDD5C7] bg-white hover:bg-[#F2EDE4]';
+const percent = (n: number, total: number) => total ? (n * 100 / total).toFixed(1) + '%' : '0%';
+
+function Queue({ title, rows, color, view }: {
+  title: string; rows: Operation[]; color: string; view: (id: string) => void;
+}) {
+  return <section className={panel}>
+    <h3 className={`flex items-center justify-between gap-2 font-semibold ${color}`}>
+      {title}<span>{rows.length}</span>
+    </h3>
+    {!rows.length && <p className="mt-3 text-xs text-stone-500">Sin productos en esta sección</p>}
+    <div className="mt-2 divide-y divide-[#F2EDE4] max-h-64 overflow-auto">
+      {rows.map(line => <button key={line.id} onClick={() => view(line.order_id)}
+        className="w-full py-3 text-left text-xs space-y-1 hover:bg-[#FAF8F5] cursor-pointer">
+        <span className="flex gap-2 justify-between"><strong className="wrap-anywhere">{line.quantity} × {line.name}</strong>
+          <span className={`shrink-0 ${color}`}>{when(line.due)}</span></span>
+        <span className="block text-stone-500">{line.code} · {line.customer}</span>
+      </button>)}
+    </div>
+  </section>;
 }
 
-const formatEcuadorDateTime = (isoString?: string): string => {
-  if (!isoString) return '—';
-  try {
-    const date = new Date(isoString);
-    if (isNaN(date.getTime())) return isoString;
-
-    const parts = new Intl.DateTimeFormat('es-EC', {
-      timeZone: 'America/Guayaquil',
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(date);
-
-    const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
-    let hour = get('hour');
-    if (hour === '24') hour = '00';
-    return `${get('day')}/${get('month')}/${get('year')} ${hour}:${get('minute')}`;
-  } catch {
-    return isoString;
-  }
-};
-
-export const DashboardView: React.FC<DashboardViewProps> = ({
-  onNavigate,
-  onOpenNewOrder,
-  onSelectOrder,
-  refreshTrigger,
-}) => {
-  const { currentOperator } = useGrazingStore();
-
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
-
-  const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await frontendApiClient.getDashboard();
-      if (response && response.success && response.data) {
-        setDashboardData(response.data as DashboardData);
-      } else {
-        const errorMsg =
-          response?.error?.message ||
-          'Error al obtener los datos del dashboard desde Supabase.';
-        setError(errorMsg);
-        setDashboardData(null);
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Error de conexión con el servidor.');
-      setDashboardData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refreshTrigger }: Props) {
+  const [date, setDate] = useState(today);
+  const [reload, setReload] = useState(0);
+  const [snapshot, setSnapshot] = useState<{ date: string; data: Dashboard }>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now);
+  const [detailError, setDetailError] = useState('');
   useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData, refreshTrigger]);
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    api.getDashboard({ date }).then(res => {
+      if (!res.success || !res.data) throw new Error('No se pudo cargar el dashboard.');
+      if (!cancelled) { setSnapshot({ date, data: res.data }); setNow(Date.now()); }
+    }).catch(e => { if (!cancelled) setError(e.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [date, reload, refreshTrigger]);
 
-  const activeOffers = dashboardData?.active_offers ??
-    (dashboardData?.active_offer ? [dashboardData.active_offer] : []);
-  const metrics = dashboardData?.metrics;
+  async function view(id: string) {
+    setDetailError('');
+    try {
+      const response = await api.getOrder(id);
+      if (!response.data) throw new Error('Pedido no disponible.');
+      onSelectOrder(response.data);
+    } catch (e: any) { setDetailError(e.message); }
+  }
 
-  const latestOrders = useMemo(() => {
-    if (!dashboardData?.latest_orders) return [];
-    const list = [...dashboardData.latest_orders];
-    list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    return list.slice(0, 5);
-  }, [dashboardData]);
-
-  return (
-    <div className="space-y-8 max-w-6xl mx-auto animate-in fade-in duration-200">
-      {/* Encabezado */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#EAE3D9]">
-        <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#231F1C]">
-            Dashboard
-          </h1>
-          <p className="text-xs text-[#7A7269] mt-0.5">
-            Situación actual de los pedidos y operaciones · Conectado a Supabase
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Botón refrescar */}
-          <button
-            onClick={() => fetchDashboardData()}
-            title="Refrescar dashboard"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border border-[#EAE3D9] bg-white text-[#524B43] hover:bg-[#FAF8F5] transition-colors cursor-pointer shadow-xs"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 text-[#7A7269] ${loading ? 'animate-spin' : ''}`}
-            />
-            <span className="hidden sm:inline">Actualizar</span>
-          </button>
-
-          <div className="flex items-center gap-1.5 text-xs text-[#7A7269] bg-white px-3 py-1.5 rounded-xl border border-[#EAE3D9]">
-            <User className="w-3.5 h-3.5 text-[#9C4A28]" />
-            <span>
-              Usuario: <strong className="font-medium text-[#231F1C]">{currentOperator}</strong>
-            </span>
-          </div>
-
-          <button
-            onClick={onOpenNewOrder}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#9C4A28] hover:bg-[#853E20] rounded-xl transition-colors cursor-pointer shadow-xs whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Nuevo pedido</span>
-          </button>
-        </div>
+  const data = snapshot?.date === date ? snapshot.data : undefined;
+  const metrics = data?.metrics;
+  const queue = [...(data?.operations ?? [])].sort((a, b) =>
+    (a.due ? Date.parse(a.due) : Infinity) - (b.due ? Date.parse(b.due) : Infinity));
+  const products = new Map<string, { name: string; units: number }>();
+  for (const row of data?.ranking ?? []) {
+    const key = row.name.trim().toLocaleLowerCase('es');
+    const product = products.get(key) ?? { name: row.name, units: 0 };
+    product.units += row.units;
+    products.set(key, product);
+  }
+  const top = [...products.values()].sort((a, b) => b.units - a.units);
+  const active = data?.active_offers ?? [];
+  const catalog = new Map(active.map(offer => [offer.offer_id, offer]));
+  const sold = new Set(data?.ranking.map(p => p.offer_id));
+  const ranking = [...(data?.ranking ?? []), ...active.filter(o => !sold.has(o.offer_id)).map(o => ({
+    offer_id: o.offer_id, name: o.product_name, units: 0, orders: 0, sales: 0, statuses: {} as Record<string, number>,
+  }))];
+  return <div className="space-y-6 text-[#231F1C]">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE3D9] pb-4">
+      <div><h1 className="font-serif font-bold text-3xl">Dashboard</h1>
+        <p className="text-xs text-stone-500 mt-1">Pedidos, cobros y avance de las entregas</p></div>
+      <div className="flex flex-wrap gap-2 items-center">
+        <div className="w-40"><DatePicker label="Fecha del pedido" value={date} onChange={setDate} /></div>
+        <button className={button} onClick={() => setDate(date ? '' : today())}>{date ? 'Todas las fechas' : 'Hoy'}</button>
+        <button className={button} onClick={() => setReload(n => n + 1)}><RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Actualizar</button>
+        <button className="inline-flex items-center gap-2 rounded-xl text-xs font-semibold bg-[#9C4A28] text-white px-4 py-2.5 cursor-pointer hover:bg-[#853E20]" onClick={onOpenNewOrder}><Plus size={15} />Nuevo pedido</button>
       </div>
-
-      {/* ESTADO 1: CARGANDO */}
-      {loading && (
-        <ScreenSkeleton type="dashboard" />
-      )}
-
-      {/* ESTADO 2: ERROR */}
-      {!loading && error && (
-        <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8 text-center space-y-3 shadow-xs animate-in fade-in duration-150">
-          <div className="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-          <h3 className="font-serif font-bold text-base text-[#231F1C]">
-            Error al cargar el Dashboard
-          </h3>
-          <p className="text-xs text-red-700 max-w-md mx-auto leading-relaxed">
-            {error || 'No se pudo conectar con el servidor de Supabase.'}
-          </p>
-          <div className="pt-2">
-            <button
-              onClick={() => fetchDashboardData()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#9C4A28] hover:bg-[#853E20] rounded-xl transition-colors cursor-pointer shadow-xs"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Reintentar</span>
-            </button>
-          </div>
+    </header>
+    {error && <div role="alert" className="text-red-700 text-sm">{error} <button className={button} onClick={() => setReload(n => n + 1)}>Reintentar</button></div>}
+    {!data && loading && <ScreenSkeleton type="dashboard" />}
+    {data && metrics && <>
+      <section>
+        <div className="flex flex-wrap gap-2 justify-between text-xs mb-3">
+          <h2 className="text-[#9C4A28] uppercase font-semibold tracking-wide">Resumen operativo</h2>
+          <span className="text-stone-500">{date ? 'Pedidos creados el ' + date.split('-').reverse().join('/') : 'Todas las fechas'} · Cobros acumulados de esos pedidos</span>
         </div>
-      )}
-
-      {/* ESTADO 3: CARGA EXITOSA */}
-      {!loading && !error && dashboardData && (
-        <>
-          {!activeOffers.length ? (
-            /* CUANDO NO HAY OFERTA ACTIVA: Mensaje claro y sin secciones de métricas u órdenes vacías */
-            <div className="bg-white border border-dashed border-[#DDD5C7] rounded-2xl p-10 sm:p-14 text-center space-y-4 shadow-xs animate-in fade-in duration-200">
-              <div className="w-12 h-12 rounded-full bg-[#FAF4ED] text-[#9C4A28] flex items-center justify-center mx-auto">
-                <Clock className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="font-serif font-bold text-lg sm:text-xl text-[#231F1C]">
-                  No hay ofertas activas
-                </h3>
-                <p className="text-xs text-[#7A7269] max-w-sm mx-auto">
-                  No hay una oferta activa en el momento. Para comenzar a recibir pedidos y consultar métricas, activa una oferta del catálogo o crea una nueva.
-                </p>
-              </div>
-              <div className="pt-2 flex items-center justify-center gap-3">
-                <button
-                  onClick={() => onNavigate('ofertas')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#9C4A28] hover:bg-[#853E20] rounded-xl transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
-                >
-                  <span>Ir a Ofertas</span>
-                </button>
-              </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+          {[
+            { name: 'Pedidos', value: metrics.total_orders, icon: ShoppingBag },
+            { name: 'Unidades vendidas', value: metrics.total_quantity, icon: Truck, note: metrics.preparing + ' por preparar o en cocina' },
+            { name: 'Ventas registradas', value: money(metrics.total_sales), icon: TrendingUp },
+            { name: 'Dinero cobrado', value: money(metrics.collected), icon: Wallet, color: 'text-emerald-700' },
+            { name: 'Saldo pendiente', value: money(metrics.pending), icon: Clock, color: 'text-orange-700' },
+            { name: 'Ofertas activas', value: active.length, icon: Tag, note: 'Actualmente' },
+          ].map(({ name, value, icon: Icon, color, note }) => <div key={name} className={panel}>
+            <div className="flex items-center justify-between gap-1 text-xs font-medium">{name}<Icon size={16} className="text-[#9C4A28] shrink-0" /></div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 items-baseline mt-3">
+              <strong className={`text-xl sm:text-2xl tabular-nums wrap-anywhere ${color ?? ''}`}>{value}</strong>
+              {note && <small className="text-stone-500">{note}</small>}
             </div>
-          ) : (
-            <>
-              {/* OFERTA ACTIVA */}
-              <section className="space-y-3">
-                <div className="text-xs font-semibold text-[#9C4A28] uppercase tracking-wider">
-                  Ofertas activas ({activeOffers.length})
+          </div>)}
+        </div>
+        {!!metrics.unknown && <p className="text-xs text-amber-800 mt-2">{metrics.unknown} pedidos con cobros históricos sin verificar.</p>}
+      </section>
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className={heading}>Avance por oferta</h2>
+          <button onClick={() => onNavigate('ofertas')} className="flex gap-2 items-center text-xs text-[#9C4A28] font-semibold cursor-pointer">{active.length} ofertas activas <ArrowRight size={14} /></button>
+        </div>
+        {!ranking.length && <p className="text-sm text-stone-500">No hay ofertas activas ni ventas para esta fecha.</p>}
+        <div className="grid gap-3">
+          {ranking.map(p => {
+            const offer = catalog.get(p.offer_id);
+            const share = percent(p.sales, metrics.total_sales);
+            return <details className={`group ${panel}`} key={p.offer_id}>
+              <summary className="list-none cursor-pointer space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  {(offer?.image_path || offer?.image_url || offer?.image_urls?.length) && <span className="shrink-0"><OfferImages offer={offer} thumbnail /></span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="font-serif text-lg wrap-anywhere">{p.name}</strong>
+                      {offer && <span className="text-[10px] bg-green-50 text-green-800 px-2 rounded-full">ACTIVA</span>}
+                      {p.units > 0 && p.units === ranking[0].units && <span className="text-[11px] rounded-full bg-orange-50 text-[#9C4A28] px-2">Más vendida</span>}
+                    </div>
+                    {offer && <p className="text-xs text-stone-500 mt-1">{money(Number(offer.unit_price))} c/u · Cierre {when(offer.order_cutoff_at)} · Entrega {when(offer.delivery_at)}</p>}
+                  </div>
+                  <div className="text-right"><strong className="text-lg">{money(p.sales)}</strong><div className="text-xs text-[#9C4A28]">{share} de ventas</div></div>
                 </div>
-                <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))' }}>
-                  {activeOffers.map(offer => (
-                    <article key={offer.offer_id} className="rounded-2xl border border-[#EAE3D9] bg-white p-5 space-y-3 shadow-xs">
-                      <OfferImages offer={offer} />
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h2 className="font-serif text-xl font-bold text-[#231F1C] wrap-anywhere">{offer.product_name}</h2>
-                        <span className="font-mono font-bold text-lg text-[#9C4A28]">${Number(offer.unit_price).toFixed(2)}</span>
-                      </div>
-                      {offer.description && <p className="text-sm text-[#65594E] wrap-anywhere">{offer.description}</p>}
-                      <div className="space-y-2 border-t border-[#F2EDE4] pt-3 text-xs text-[#524B43]">
-                        <p className="flex items-center gap-2">
-                          <Clock size={15} className="text-[#9C4A28] shrink-0" />
-                          Pedidos hasta {formatEcuadorDateTime(offer.order_cutoff_at)}
-                        </p>
-                        <p className="flex items-center gap-2">
-                          <Calendar size={15} className="text-[#9C4A28] shrink-0" />
-                          Entrega {formatEcuadorDateTime(offer.delivery_at)}
-                        </p>
-                      </div>
-                    </article>
-                  ))}
+                <div className="h-2 rounded-full bg-[#F3EEE6] overflow-hidden"><div className="h-full rounded-full bg-[#9C4A28] transition-all duration-500" style={{ width: share }} /></div>
+                <div className="flex justify-between gap-2 items-center text-xs">
+                  <span><strong>{p.units} unidades</strong> · {p.orders} pedidos
+                    <span className="hidden sm:inline text-stone-500">　{stages.filter(([code]) => p.statuses[code]).map(([code, name]) => name + ' ' + p.statuses[code]).join(' · ')}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#9C4A28]">Ver detalle <ChevronDown size={14} className="group-open:rotate-180" /></span>
                 </div>
-              </section>
+              </summary>
+              <div className="mt-4 border-t border-[#EAE3D9] pt-3 flex items-center gap-4">
 
-              {/* RESUMEN OPERATIVO */}
-              <section className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-[#524B43] uppercase tracking-wider">
-                    Resumen Operativo
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FAF5F0] border border-[#F3E5D8] text-[#9C4A28]">
-                      <span>
-                        {metrics?.total_orders ?? 0}{' '}
-                        {(metrics?.total_orders ?? 0) === 1 ? 'pedido total' : 'pedidos totales'}
-                      </span>
-                      <span>·</span>
-                      <span>
-                        {metrics?.total_quantity ?? 0}{' '}
-                        {(metrics?.total_quantity ?? 0) === 1 ? 'plato' : 'platos'}
-                      </span>
-                    </span>
-                  </div>
+                <div className="text-xs space-y-1">
+                  {offer?.description && <p>{offer.description}</p>}
+                  <p>Unidades por estado · {stages.map(([code, name]) => name + ' ' + (p.statuses[code] ?? 0)).join(' · ')}</p>
                 </div>
-
-                {/* Métricas Principales */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="bg-white border-2 border-[#EAE3D9] rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-[#524B43] uppercase tracking-wider">
-                        PEDIDOS
-                      </span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#524B43]" />
-                    </div>
-                    <div>
-                      <span className="font-mono text-3xl sm:text-4xl font-bold text-[#231F1C] tabular-nums">
-                        {metrics?.total_orders ?? 0}
-                      </span>
-                      <span className="text-xs text-[#7A7269] block mt-1">
-                        {(metrics?.total_orders ?? 0) === 1 ? 'pedido registrado' : 'pedidos registrados'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white border-2 border-[#EAE3D9] rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-[#9C4A28] uppercase tracking-wider">
-                        PLATOS
-                      </span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#9C4A28]" />
-                    </div>
-                    <div>
-                      <span className="font-mono text-3xl sm:text-4xl font-bold text-[#9C4A28] tabular-nums">
-                        {metrics?.total_quantity ?? 0}
-                      </span>
-                      <span className="text-xs text-[#7A7269] block mt-1">
-                        {(metrics?.total_quantity ?? 0) === 1 ? 'plato solicitado' : 'platos solicitados'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white border-2 border-[#EAE3D9] rounded-2xl p-5 shadow-xs flex flex-col justify-between bg-gradient-to-br from-white to-[#FAF6F0]">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-[#15803D] uppercase tracking-wider">
-                        VENTA TOTAL
-                      </span>
-                      <span className="text-xs text-[#7A7269] font-medium">$ USD</span>
-                    </div>
-                    <div>
-                      <span className="font-mono text-3xl sm:text-4xl font-bold text-[#15803D] tabular-nums">
-                        ${Number(metrics?.total_sales ?? 0).toFixed(2)}
-                      </span>
-                      <span className="text-xs text-[#7A7269] block mt-1">
-                        Suma total_amount
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Desglose por Estado */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-white border border-[#EAE3D9] rounded-xl p-4 shadow-xs flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] font-semibold text-[#B45309] uppercase tracking-wider">
-                        PEDIDO
-                      </span>
-                      <span className="w-2 h-2 rounded-full bg-[#B45309]" />
-                    </div>
-                    <div className="mt-1">
-                      <span className="font-mono text-2xl font-bold text-[#231F1C] tabular-nums">
-                        {metrics?.by_status?.PEDIDO ?? 0}
-                      </span>
-                      <span className="text-[11px] text-[#7A7269] block">en espera</span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white border border-[#EAE3D9] rounded-xl p-4 shadow-xs flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] font-semibold text-[#C2410C] uppercase tracking-wider">
-                        PREPARACIÓN
-                      </span>
-                      <span className="w-2 h-2 rounded-full bg-[#C2410C]" />
-                    </div>
-                    <div className="mt-1">
-                      <span className="font-mono text-2xl font-bold text-[#231F1C] tabular-nums">
-                        {metrics?.by_status?.PREPARACION ?? 0}
-                      </span>
-                      <span className="text-[11px] text-[#7A7269] block">en cocina</span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white border border-[#EAE3D9] rounded-xl p-4 shadow-xs flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] font-semibold text-[#1D4ED8] uppercase tracking-wider">
-                        ENVIADO
-                      </span>
-                      <span className="w-2 h-2 rounded-full bg-[#1D4ED8]" />
-                    </div>
-                    <div className="mt-1">
-                      <span className="font-mono text-2xl font-bold text-[#231F1C] tabular-nums">
-                        {metrics?.by_status?.ENVIADO ?? 0}
-                      </span>
-                      <span className="text-[11px] text-[#7A7269] block">en ruta</span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white border border-[#EAE3D9] rounded-xl p-4 shadow-xs flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] font-semibold text-[#15803D] uppercase tracking-wider">
-                        ENTREGADO
-                      </span>
-                      <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-                    </div>
-                    <div className="mt-1">
-                      <span className="font-mono text-2xl font-bold text-[#15803D] tabular-nums">
-                        {metrics?.by_status?.ENTREGADO ?? 0}
-                      </span>
-                      <span className="text-[11px] text-[#7A7269] block">finalizados</span>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* ÚLTIMOS PEDIDOS */}
-              <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-xs font-semibold text-[#524B43] uppercase tracking-wider">
-                      Últimos Pedidos ({latestOrders.length} {latestOrders.length === 1 ? 'pedido' : 'pedidos'})
-                    </h3>
-                    <p className="text-xs text-[#7A7269]">
-                      Hasta 5 pedidos más recientes ordenados por llegada (created_at desc)
-                    </p>
-                  </div>
-
-                  <button
-                    onClick={() => onNavigate('pedidos')}
-                    className="text-xs font-semibold text-[#9C4A28] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Ver todos los pedidos</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {latestOrders.length === 0 ? (
-                  <div className="bg-white border border-[#EAE3D9] rounded-2xl p-8 text-center text-[#7A7269] text-xs space-y-2 shadow-xs">
-                    <p className="font-semibold text-sm text-[#231F1C]">No hay pedidos recientes</p>
-                    <p>Actualmente no hay pedidos registrados para mostrar en el Dashboard.</p>
-                  </div>
-                ) : (
-                  <>
-                    {/* Tabla Desktop de Últimos Pedidos */}
-                    <div className="hidden md:block bg-white border border-[#EAE3D9] rounded-2xl overflow-hidden shadow-xs">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-[#FAF8F5] border-b border-[#EAE3D9] text-[11px] font-semibold text-[#7A7269] uppercase tracking-wider">
-                            <th className="py-3.5 px-5">Ubicación</th>
-                            <th className="py-3.5 px-5">Cliente</th>
-                            <th className="py-3.5 px-4 text-center">Cant.</th>
-                            <th className="py-3.5 px-5">Producto</th>
-                            <th className="py-3.5 px-5 text-right">Total</th>
-                            <th className="py-3.5 px-5">Estado</th>
-                            <th className="py-3.5 px-5">Llegada (UTC-05:00)</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#F2EDE4] text-xs">
-                          {latestOrders.map((order) => {
-                            const clientName = getOrderCustomerName(order);
-                            const product = getOrderProductName(order);
-                            const statusCode = getOrderStatusCode(order);
-                            const sector = order.customers?.sector || order.sector || '—';
-
-                            return (
-                              <tr
-                                key={order.order_id}
-                                onClick={() => onSelectOrder(order)}
-                                className="hover:bg-[#FAF8F5] transition-colors cursor-pointer group"
-                              >
-                                <td className="py-4 px-5">
-                                  <div className="font-medium text-[#231F1C]">{sector}</div>
-                                  <div className="text-[11px] text-[#7A7269]">
-                                    Mz. {order.customers?.block || order.block || '—'} · Villa{' '}
-                                    {order.customers?.house || order.house || '—'}
-                                  </div>
-                                </td>
-                                <td className="py-4 px-5 font-medium text-[#231F1C]">
-                                  {clientName}
-                                </td>
-                                <td className="py-4 px-4 text-center font-mono font-bold text-[#231F1C]">
-                                  {order.quantity}
-                                </td>
-                                <td className="py-4 px-5 text-[#524B43]">{product}</td>
-                                <td className="py-4 px-5 text-right font-mono font-bold text-[#231F1C] tabular-nums">
-                                  ${Number(order.total_amount).toFixed(2)}
-                                </td>
-                                <td className="py-4 px-5">
-                                  <StatusBadge status={statusCode} />
-                                </td>
-                                <td className="py-4 px-5 font-mono text-[#7A7269] text-[11px]">
-                                  {formatEcuadorDateTime(order.created_at)}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Tarjetas Mobile de Últimos Pedidos */}
-                    <div className="md:hidden space-y-3">
-                      {latestOrders.map((order) => {
-                        const clientName = getOrderCustomerName(order);
-                        const product = getOrderProductName(order);
-                        const statusCode = getOrderStatusCode(order);
-                        const statusName = getOrderStatusName(order);
-                        const sector = order.customers?.sector || order.sector || '—';
-
-                        return (
-                          <div
-                            key={order.order_id}
-                            onClick={() => onSelectOrder(order)}
-                            className="bg-white border border-[#EAE3D9] rounded-2xl p-4 shadow-xs space-y-3 cursor-pointer hover:border-[#DDD5C7] transition-all"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-semibold text-sm text-[#231F1C]">
-                                {clientName}
-                              </span>
-                              <span className="text-[11px] font-bold text-[#9C4A28] bg-[#FAF5F0] px-2 py-0.5 rounded-md border border-[#F3E5D8]">
-                                {statusName}
-                              </span>
-                            </div>
-
-                            <div className="text-xs text-[#524B43] bg-[#FAF8F5] p-2.5 rounded-xl border border-[#F2EDE4] space-y-1">
-                              <p className="font-medium text-[#231F1C]">
-                                {product} · Cant: {order.quantity}
-                              </p>
-                              <p className="text-[#7A7269]">
-                                {sector} · Mz. {order.customers?.block || order.block || '—'} · Villa{' '}
-                                {order.customers?.house || order.house || '—'}
-                              </p>
-                            </div>
-
-                            <div className="flex items-center justify-between pt-1 text-xs">
-                              <span className="font-mono text-[#7A7269]">
-                                {formatEcuadorDateTime(order.created_at)}
-                              </span>
-                              <span className="font-mono text-sm font-bold text-[#231F1C] tabular-nums">
-                                ${Number(order.total_amount).toFixed(2)}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </section>
-            </>
-          )}
-        </>
-      )}
-    </div>
-  );
-};
+              </div>
+            </details>;
+          })}
+        </div>
+      </section>
+      <div className="grid lg:grid-cols-[2fr_1fr] gap-4">
+        <section className={panel}>
+          <h2 className={heading}>Ranking de productos</h2>
+          {!top.length && <p className="text-xs text-stone-500 mt-3">Sin ventas registradas.</p>}
+          <ol className="max-h-48 overflow-y-auto">
+            {top.map((product, i) => <li key={product.name} className="mt-3 flex items-center gap-3 text-xs">
+              <span className="text-[#9C4A28] font-semibold">{i + 1}</span>
+              <span className="w-2/5 wrap-anywhere">{product.name}</span>
+              <div className="bg-[#F3EEE6] h-2 rounded-full flex-1 overflow-hidden">
+                <div className="bg-[#9C4A28] h-full rounded-full" style={{ width: percent(product.units, top[0].units) }} />
+              </div>
+              <strong>{product.units} uds.</strong>
+            </li>)}
+          </ol>
+        </section>
+        <section className={panel}>
+          <h2 className={heading}>Distribución de cobros</h2>
+          {data.distribution.map(({ method, amount }) => <div key={method} className="mt-3 flex items-center gap-2 text-xs">
+            {method === 'EFECTIVO' ? <Banknote size={16} /> : <CreditCard size={16} />}
+            {method === 'EFECTIVO' ? 'Efectivo' : method === 'TRANSFERENCIA' ? 'Transferencia' : method}
+            <strong className="ml-auto">{money(amount)}</strong>
+          </div>)}
+        </section>
+      </div>
+        <section className={panel}>
+          <h2 className={heading}>Estado de los pedidos</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+            {stages.map(([code, name, color]) => <div key={code} className="border-l border-[#EAE3D9] pl-3">
+              <p className="flex items-center gap-2 text-xs"><span className={`size-2 rounded-full ${color}`} />{name}</p>
+              <strong className="block text-2xl mt-2">{metrics.by_status[code]}</strong>
+            </div>)}
+          </div>
+        </section>
+      <section className="space-y-3">
+        <h2 className={heading}>Entregas en vivo</h2>
+        <p className="text-xs text-stone-500">Todos los pedidos abiertos · Hora de Ecuador</p>
+        {detailError && <p role="alert" className="text-red-700 text-xs">{detailError}</p>}
+        <div className="grid md:grid-cols-3 gap-3">
+          <Queue title="En camino" color="text-blue-700" rows={queue.filter(l => l.status === 'ENVIADO')} view={view} />
+          <Queue title="Próximos 60 minutos" color="text-orange-700" rows={queue.filter(l => l.due && Date.parse(l.due) >= now && Date.parse(l.due) <= now + 3600000)} view={view} />
+          <Queue title="Atrasados" color="text-red-700" rows={queue.filter(l => l.due && Date.parse(l.due) < now)} view={view} />
+        </div>
+      </section>
+      <section className={panel}>
+        <div className="flex justify-between items-center mb-3"><h2 className={heading}>Últimos pedidos</h2>
+          <button className="text-xs cursor-pointer text-[#9C4A28]" onClick={() => onNavigate('pedidos')}>Ver pedidos →</button>
+        </div>
+        {!data.latest_orders.length && <p className="text-sm text-stone-500">No hay pedidos en el período seleccionado.</p>}
+        {data.latest_orders.map(order => <button key={order.order_id} onClick={() => onSelectOrder(order)}
+          className="w-full border-t border-[#F2EDE4] py-3 flex gap-3 items-center text-left text-xs cursor-pointer hover:bg-[#FAF8F5]">
+          <span className="flex-1"><strong>{getOrderCustomerName(order)}</strong><span className="block text-stone-500">{getOrderProductName(order)}</span></span>
+          {order.quantity} uds. <strong>{money(Number(order.total_amount))}</strong><Eye size={15} />
+        </button>)}
+      </section>
+    </>}
+  </div>;
+}

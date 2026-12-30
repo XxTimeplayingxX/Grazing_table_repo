@@ -1,3 +1,4 @@
+import { enableOrderSounds, playOrderCue } from './services/orderSounds';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -32,23 +33,39 @@ function AppContent() {
 
   const triggerRefresh = () => setRefreshTrigger((prev) => prev + 1);
 
+  useEffect(enableOrderSounds, []);
+
+  const selectedId = React.useRef<string | undefined>(undefined);
+  selectedId.current = selectedOrder?.order_id;
+
   // Suscripción Realtime global a nivel de aplicación cuando existe sesión autenticada
   useEffect(() => {
     if (!session) return;
 
+    let timer: number;
+    const refreshSoon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(triggerRefresh, 300);
+    };
     const unsubscribe = subscribeToOrdersRealtime({
+      onDashboardChanged: refreshSoon,
+      onDelivered: () => {
+        showToast('Pedido entregado', 'success');
+        playOrderCue('delivered');
+      },
       onOrderInserted: (_payload, toastMessage) => {
         showToast(toastMessage, 'info');
-        triggerRefresh();
+        refreshSoon();
+        playOrderCue('received');
       },
       onOrderUpdated: (payload) => {
-        triggerRefresh();
+        refreshSoon();
         // Si el drawer tiene abierto el pedido actualizado, sincronizarlo inmediatamente
         const updatedOrderId = payload?.new?.order_id;
-        if (selectedOrder && updatedOrderId === selectedOrder.order_id) {
+        if (updatedOrderId && updatedOrderId === selectedId.current) {
           frontendApiClient.getOrder(updatedOrderId).then((res) => {
             if (res && res.success && res.data) {
-              setSelectedOrder(res.data);
+              if (selectedId.current === updatedOrderId) setSelectedOrder(res.data);
             }
           }).catch(() => showToast('No se pudo actualizar el detalle del pedido.', 'info'));
         }
@@ -56,9 +73,10 @@ function AppContent() {
     });
 
     return () => {
+      window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [session, selectedOrder?.order_id, showToast]);
+  }, [session?.user.id, showToast]);
 
   // Usar selectedOrder directamente sin sobrescribirlo con datos antiguos de localStorage
   const activeSelectedOrder = selectedOrder;

@@ -53,7 +53,8 @@ export interface SupabaseCatalogItemRow {
 }
 
 export interface SupabaseOrderRow {
-  order_items?: { order_item_id: string; quantity: number; offer_id: string; offers: { is_active: boolean } }[];
+  payment_summary?: { amount_paid: number | null; balance_due: number | null; payment_status: string };
+  order_items?: { product_name_snapshot: string; subtotal: number; delivery_at: string | null; status: { code: string }; order_item_id: string; quantity: number; offer_id: string; offers: { is_active: boolean } }[];
   order_id: string;
   order_code: string | null;
   offer_id: string;
@@ -371,9 +372,9 @@ export class ServerSupabaseClient {
         customers(customer_id,customer_code,customer_name,customer_last_name,customer_email,customer_phone,sector,block,house),
         payment_method:catalog_items!orders_payment_method_id_fkey(code,name),
         status:catalog_items!orders_status_id_fkey(code,name),
-        order_items(order_item_id,offer_id,product_name_snapshot,quantity,status_id,delivery_at,notes,
+        order_items(order_item_id,offer_id,product_name_snapshot,quantity,status_id,delivery_at,notes,subtotal,
           status:catalog_items!status_id(code),offers(is_active,image_path)
-          ${orderId ? `,unit_price,subtotal,discount_reason,
+          ${orderId ? `,unit_price,discount_reason,
             history:order_item_history(history_id,changed_at,previous_status:previous_data->>status_id,new_status:new_data->>status_id)` : ''})
         ${orderId ? ',order_payments(payment_id,paid_at,amount,payment_method_id,voided_at,void_reason,payment_method:catalog_items!payment_method_id(code,name),allocations:order_payment_allocations(order_item_id,amount,order_items(product_name_snapshot)))' : ''}
       `, { count: 'exact' }).eq('is_active', true)
@@ -971,103 +972,69 @@ export class ServerSupabaseClient {
     };
   }
 
-  /**
-   * 13. GET /api/dashboard
-   * Agrega métricas y últimos 5 pedidos ordenados por created_at desc (Sección 15)
-   */
-  public async getDashboard(params?: { date?: string }): Promise<{
-    data: {
-      active_offer: SupabaseOfferRow | null;
-      active_offers: SupabaseOfferRow[];
-      metrics: {
-        total_orders: number;
-        total_quantity: number;
-        total_sales: number;
-        by_status: {
-          PEDIDO: number;
-          PREPARACION: number;
-          ENVIADO: number;
-          ENTREGADO: number;
-        };
-      };
-      latest_orders: SupabaseOrderRow[];
-    };
-    error: string | null;
-  }> {
-    const { data: activeOffers } = await this.getOffers({ is_active: true });
-    const activeOffer = activeOffers[0] ?? null;
-
-    // Si no hay oferta activa en Supabase, el dashboard no debe heredar órdenes ni métricas
-    if (!activeOffer) {
-      return {
-        data: {
-          active_offer: null,
-          active_offers: [],
-          metrics: {
-            total_orders: 0,
-            total_quantity: 0,
-            total_sales: 0,
-            by_status: {
-              PEDIDO: 0,
-              PREPARACION: 0,
-              ENVIADO: 0,
-              ENTREGADO: 0,
-            },
-          },
-          latest_orders: [],
-        },
-        error: null,
-      };
+  public async getDashboard(params?: { date?: string }) {
+    const client = this.client;
+    if (!client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
+    const date = params?.date?.trim();
+    const start = date ? Date.parse(date + 'T00:00:00-05:00') : 0;
+    if (date && !Number.isFinite(start)) throw new Error('Fecha inválida.');
+    const [offers, orders, payments] = await Promise.all([
+      this.getOffers({ is_active: true }),
+      this.getOrders(),
+      readAll((from, to) => client.from('order_payments')
+        .select('payment_id,order_id,amount,payment_method:catalog_items!payment_method_id(code,name)', { count: 'exact' })
+        .is('voided_at', null).order('payment_id').range(from, to)),
+    ]);
+    const selected = orders.data.filter(o => !date ||
+      (Date.parse(o.created_at) >= start && Date.parse(o.created_at) < start + 86400000));
+    const ids = new Set(selected.map(o => o.order_id));
+    const distribution: Record<string, number> = { EFECTIVO: 0, TRANSFERENCIA: 0 };
+    for (const payment of payments.data) {
+      if (!ids.has(payment.order_id)) continue;
+      const code = (payment.payment_method as unknown as { code: string })?.code ?? 'OTRO';
+      distribution[code] = (distribution[code] ?? 0) + Math.round(Number(payment.amount) * 100);
     }
-
-    // Consulta exclusiva de pedidos de la oferta activa (&offers.is_active=eq.true)
-    const { data: orders } = await this.getOrders({ active_offer_only: true });
-
-    // Filtro opcional por fecha si aplica
-    let filtered = orders;
-    if (params?.date) {
-      const targetDate = params.date.trim();
-      filtered = orders.filter((o) => (o.created_at || '').startsWith(targetDate));
-    }
-
-    const sorted = [...filtered].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
-
-    // Hasta cinco pedidos más recientes ordenados en frontend por created_at descendente (Sección 15)
-    const latestOrders = sorted.slice(0, 5);
-
-    const totalOrders = filtered.length;
-    const totalQuantity = filtered.reduce((sum, o) => sum + (Number(o.quantity) || 0), 0);
-    const totalSales = filtered.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
-
-    const byStatus = {
-      PEDIDO: 0,
-      PREPARACION: 0,
-      ENVIADO: 0,
-      ENTREGADO: 0,
-    };
-
-    filtered.forEach((o) => {
-      const code = (o.status?.code || 'PEDIDO').toUpperCase() as keyof typeof byStatus;
-      if (byStatus[code] !== undefined) {
-        byStatus[code]++;
+    const emptyCounts: Record<string, number> = { PEDIDO: 0, PREPARACION: 0, ENVIADO: 0, ENTREGADO: 0 };
+    const statuses = { ...emptyCounts };
+    const ranking = new Map<string, { offer_id: string; name: string; units: number; sales: number;
+      orders: Set<string>; statuses: Record<string, number> }>();
+    let sales = 0, collected = 0, pending = 0, unknown = 0, units = 0, preparing = 0;
+    for (const order of selected) {
+      statuses[(order.status?.code ?? 'PEDIDO') as keyof typeof statuses]++;
+      sales += Math.round(Number(order.total_amount) * 100);
+      const summary = order.payment_summary;
+      if (!summary || summary.payment_status === 'SIN_VERIFICAR') unknown++;
+      collected += Math.round(Number(summary?.amount_paid ?? 0) * 100);
+      pending += Math.round(Number(summary?.balance_due ?? 0) * 100);
+      for (const line of order.order_items ?? []) {
+        const status = line.status.code;
+        units += line.quantity;
+        if (status === 'PEDIDO' || status === 'PREPARACION') preparing += line.quantity;
+        const product = ranking.get(line.offer_id) ?? { offer_id: line.offer_id, name: line.product_name_snapshot,
+          units: 0, sales: 0, orders: new Set<string>(), statuses: { ...emptyCounts } };
+        product.units += line.quantity;
+        product.sales += Math.round(Number(line.subtotal) * 100);
+        product.orders.add(order.order_id);
+        product.statuses[status] = (product.statuses[status] ?? 0) + line.quantity;
+        ranking.set(line.offer_id, product);
       }
-    });
-
+    }
+    const operations = orders.data.flatMap(order => (order.order_items ?? [])
+      .filter(line => line.status.code !== 'ENTREGADO')
+      .map(line => ({ order_id: order.order_id, code: order.order_code,
+        customer: [order.customers?.customer_name, order.customers?.customer_last_name].filter(Boolean).join(' '),
+        name: line.product_name_snapshot, quantity: line.quantity, status: line.status.code,
+        id: line.order_item_id, due: line.delivery_at })));
     return {
       data: {
-        active_offer: activeOffer,
-        active_offers: activeOffers,
-        metrics: {
-          total_orders: totalOrders,
-          total_quantity: totalQuantity,
-          total_sales: Math.round(totalSales * 100) / 100,
-          by_status: byStatus,
-        },
-        latest_orders: latestOrders,
-      },
-      error: null,
+        active_offer: offers.data[0] ?? null, active_offers: offers.data,
+        metrics: { total_orders: selected.length, total_quantity: units, preparing,
+          total_sales: sales / 100, collected: collected / 100, pending: pending / 100, unknown, by_status: statuses },
+        ranking: [...ranking.values()].map(p => ({ ...p, sales: p.sales / 100, orders: p.orders.size }))
+          .sort((a, b) => b.units - a.units || b.sales - a.sales),
+        distribution: Object.entries(distribution).map(([method, amount]) => ({ method, amount: amount / 100 })),
+        operations, latest_orders: selected.slice(0, 5),
+      }, error: null,
     };
   }
 }
