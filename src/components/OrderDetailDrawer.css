@@ -1,0 +1,54 @@
+.order-sidebar {
+  container-type: inline-size;
+}
+
+.order-contact-grid {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.order-contact-grid svg { flex-shrink: 0; }
+
+@container (min-width: 34rem) {
+  .order-contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .order-sidebar { animation: order-slide 360ms cubic-bezier(.22, 1, .36, 1); }
+  .order-sidebar details[open] .order-event,
+  .order-sidebar .payment-entry,
+  .order-sidebar .payment-form {
+    animation: order-reveal 300ms ease-out backwards;
+  }
+}
+
+@keyframes order-slide {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes order-reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.payment-entry[data-voided="true"] {
+  filter: grayscale(1);
+  opacity: .67;
+}
+@media (hover: hover) {
+  .payment-options {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+  .payment-entry:hover .payment-options,
+  .payment-entry:focus-within .payment-options,
+  .payment-options[aria-expanded="true"] {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .payment-options { transition: opacity .2s, transform .2s; }
+}

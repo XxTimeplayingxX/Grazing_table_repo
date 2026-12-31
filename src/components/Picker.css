@@ -1,0 +1,120 @@
+﻿.km-field, .km-popup {
+  --accent: #9c4a28;
+  --paper: #faf5ee;
+  --line: #e6dcd0;
+  color: #42382f;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.km-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid #ddd5c7;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 1px 2px #46352207;
+}
+.km-field:hover { border-color: #be9d86; }
+.km-field:focus-within, .km-field:has([aria-expanded=true]) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #9c4a2817;
+}
+.km-field button, .km-popup button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.km-field button:focus-visible, .km-popup :focus-visible {
+  outline: 2px solid #be7855;
+}
+.km-field .km-trigger {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  gap: 7px;
+  padding: 0 10px;
+  justify-content: flex-start;
+}
+.km-trigger span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.km-trigger svg, .km-options svg { flex: none; color: var(--accent); }
+.km-trigger svg:last-child { margin-left: auto; }
+.km-trigger[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.km-trigger:disabled { opacity: .6; cursor: default; }
+.km-clear { width: 25px; height: 25px; margin-right: 4px; color: #786d63; }
+.new-offer .km-field { margin-top: 4px; }
+.new-offer .km-trigger { padding: 0 7px; gap: 5px; }
+nav .km-trigger { min-height: 30px; }
+.km-popup {
+  position: fixed;
+  z-index: 300;
+  padding: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: #fffdf9;
+  box-shadow: 0 12px 35px #39221721, 0 2px 6px #3922170d;
+  scrollbar-width: thin;
+  scrollbar-color: #d6c4b5 transparent;
+}
+.km-popup button:hover, .km-clear:hover { background: #f3e9dd; color: var(--accent); }
+.km-options button {
+  width: 100%;
+  min-height: 35px;
+  padding: 8px 10px;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.km-options button[aria-selected=true] { background: #f5e8db; color: var(--accent); font-weight: 700; }
+.km-calendar, .km-time { padding: 6px; }
+.km-month, .km-footer { display: flex; align-items: center; justify-content: space-between; }
+.km-month strong {
+  font: bold 17px 'Playfair Display', Georgia, serif;
+  text-transform: capitalize;
+  color: #231f1c;
+}
+.km-month button, .km-footer button { color: var(--accent); height: 30px; padding: 0 8px; }
+.km-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 8px 0; }
+.km-days span, .km-dials span, .km-footer span {
+  text-align: center;
+  font-size: 11px;
+  color: #786d63;
+  font-weight: 600;
+}
+.km-days span { padding-bottom: 5px; }
+.km-days button { height: 32px; }
+.km-days [aria-current=date] { box-shadow: inset 0 0 0 1px #c6825f; color: var(--accent); }
+.km-days button[aria-pressed=true], .km-footer button.km-apply {
+  background: var(--accent);
+  color: white;
+  font-weight: 700;
+}
+.km-footer { font-weight: 600; padding-top: 8px; border-top: 1px solid var(--line); }
+.km-footer .km-apply { padding-inline: 16px; }
+.km-footer .km-apply:hover { background: #853e20; }
+.km-dials { display: flex; justify-content: center; gap: 24px; margin-bottom: 10px; }
+.km-dials div { display: grid; gap: 3px; position: relative; }
+.km-dials div + div::before { content: ':'; position: absolute; top: 49px; left: -15px; font-size: 20px; color: var(--accent); }
+.km-dials button { height: 26px; color: var(--accent); }
+.km-dials input {
+  width: 64px;
+  height: 45px;
+  text-align: center;
+  border-radius: 10px;
+  background: var(--paper);
+  font-weight: 600;
+  font-size: 23px;
+  border: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .km-popup { animation: km-open .14s ease-out; }
+  @keyframes km-open { from { opacity: 0; transform: translateY(-3px); } }
+}
+.km-dials input::selection { background: #ead2bc; color: #693318; }

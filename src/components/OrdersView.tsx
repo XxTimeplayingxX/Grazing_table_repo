@@ -1,8 +1,14 @@
+import { EditOrder } from './EditOrder';
+import { Pencil } from 'lucide-react';
+import { DeliveryTime, Note, PaymentStatus } from './OrderIndicators';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Dropdown } from './Picker';
+import { DatePicker } from './DateTimePicker';
+import { Pagination, usePagination } from './Pagination';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Order,
@@ -13,34 +19,83 @@ import {
   getOrderPhone,
   getOrderProductName,
   getOrderPaymentMethodName,
-  getOrderStatusName,
   getOrderStatusCode,
-  getOrderCodeDisplay,
 } from '../types';
 import { frontendApiClient } from '../services/apiClient';
-import { StatusBadge } from './StatusBadge';
+import { Banknote, ChevronRight } from 'lucide-react';
 import { ScreenSkeleton } from './ScreenSkeleton';
 import {
   Plus,
   Search,
   Filter,
-  Calendar,
   Eye,
   X,
   AlertCircle,
   RefreshCw,
   ShoppingBag,
-  ArrowUpDown,
   MapPin,
   CreditCard,
 } from 'lucide-react';
+
+function delivery(order: Order) {
+  const items = order.order_items ?? [];
+  const delivered = items.filter(i => i.status?.code === 'ENTREGADO').length;
+  const code = delivered && delivered < items.length ? 'PARCIAL' : getOrderStatusCode(order);
+  return { code, delivered, count: items.length };
+}
+
+function DeliveryStatus({ order }: { order: Order }) {
+  const { code, delivered, count } = delivery(order);
+  const color = code === 'ENTREGADO' ? 'text-green-700' : code === 'PARCIAL' ? 'text-amber-700' :
+    code === 'PEDIDO' ? 'text-orange-700' : 'text-blue-700';
+  return <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold ${color}`}>
+    <span className="size-1.5 rounded-full bg-current" />{code}
+    {code === 'PARCIAL' && <span className="rounded bg-amber-50 px-1 ring-1 ring-amber-200">{delivered}/{count}</span>}
+  </span>;
+}
+
+function Payment({ order }: { order: Order }) {
+  const label = getOrderPaymentMethodName(order);
+  const Icon = label.toUpperCase() === 'EFECTIVO' ? Banknote : CreditCard;
+  return <span className="inline-flex items-center gap-1.5"><Icon size={15} className="text-[#74685F]" />{label}</span>;
+}
+
+function ExpandedItems({ detail, failed, mobile = false }: { detail: Order | null; failed: boolean; mobile?: boolean }) {
+  const items = detail?.order_items;
+  if (!detail || !items?.length) {
+    const content = failed || detail ? <p role="alert">No se pudo cargar el detalle. Vuelve a desplegarlo.</p> :
+      <div role="status" aria-label="Cargando productos" className="space-y-3 motion-safe:animate-pulse">
+        {[0, 1].map(n => <div key={n} className="h-5 rounded-md bg-[#EAE3D9]" />)}
+      </div>;
+    return mobile ? content : <tr><td colSpan={10} className="p-3">{content}</td></tr>;
+  }
+  return <>{items.map((item, i) => {
+    const label = <span className="inline-flex flex-wrap gap-1 items-center">Pedido {i + 1} de {items.length} · <DeliveryTime value={item.delivery_at} /></span>;
+    const code = item.status.code;
+    const badge = <strong className={code === 'ENTREGADO' ? 'text-green-700' : 'text-orange-700'}>● {code}</strong>;
+    return mobile ? (
+      <div key={item.order_item_id} className="bg-[#FAF8F5] rounded-lg p-3 text-xs space-y-1">
+        <div className="flex justify-between">{label}{badge}</div>
+        <strong>{item.quantity} × {item.product_name_snapshot}</strong>
+        <div><PaymentStatus summary={item.payment_summary} /> <Note text={item.notes} /></div>
+      </div>
+    ) : (
+      <tr key={item.order_item_id} className="bg-[#FAF8F5] text-[11px] [&>td]:px-3 [&>td]:py-2.5">
+        <td><span className="ml-6 border-l border-[#DDD5C7] pl-3 text-[#74685F]">{label}</span></td>
+        <td>{getOrderPaymentMethodName(detail)}</td><td><PaymentStatus summary={item.payment_summary} /></td><td>{badge}</td>
+        <td className="max-w-44 wrap-anywhere">{item.notes ? <Note text={item.notes} /> : '—'}</td><td>—</td><td>—</td>
+        <td><b className="rounded bg-[#F2EDE4] px-2 py-1">{item.quantity}</b></td>
+        <td className="max-w-44 wrap-anywhere">{item.product_name_snapshot}</td><td />
+      </tr>
+    );
+  })}</>;
+}
 
 interface OrdersViewProps {
   onOpenNewOrder: () => void;
   onSelectOrder: (order: Order) => void;
   refreshTrigger?: number;
   onOpenDesignSheet?: () => void;
-  onShowToast?: (message: string) => void;
 }
 
 /**
@@ -77,13 +132,18 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   onSelectOrder,
   refreshTrigger,
   onOpenDesignSheet,
-  onShowToast,
 }) => {
+  const [editing, setEditing] = useState<string | null>(null);
+  const editButton = (order: Order) => (
+    <button type="button" onClick={event => { event.stopPropagation(); setEditing(order.order_id); }}
+      className="inline-flex items-center justify-center gap-1 mr-1.5 px-2 py-1.5 text-xs font-medium text-[#9C4A28] bg-white border border-[#DDD5C7] rounded-lg hover:bg-orange-50 cursor-pointer">
+      <Pencil size={13} /> Editar
+    </button>
+  );
   // Estados de datos remotos desde Supabase (/api/orders)
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [realtimeToast, setRealtimeToast] = useState<string | null>(null);
 
   // Filtros toggleables (visibles al dar clic en "Filtros")
   const [showFilters, setShowFilters] = useState<boolean>(false);
@@ -166,7 +226,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
       // 3. Filtro por Estado
       if (statusFilter !== 'ALL') {
-        const statusCode = getOrderStatusCode(order);
+        const statusCode = delivery(order).code;
         if (statusCode !== statusFilter) {
           return false;
         }
@@ -179,7 +239,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
         const sector = getOrderSector(order).toLowerCase();
         const phone = getOrderPhone(order).toLowerCase();
         const product = getOrderProductName(order).toLowerCase();
-        const notes = (order.notes || '').toLowerCase();
+        const notes = [order.notes, ...(order.order_items ?? []).map(i => i.notes)].join(' ').toLowerCase();
 
         if (
           !clientName.includes(q) &&
@@ -205,8 +265,43 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
     return result;
   }, [orders, filterDateFrom, filterDateTo, sortOrder, statusFilter, searchQuery]);
 
-  // Suma total de platos solicitados en los pedidos actualmente filtrados
-  const totalDishes = useMemo(() => {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Order | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return;
+    let cancelled = false;
+    setDetail(null);
+    setFailed(false);
+    frontendApiClient.getOrder(expanded).then(result => {
+      if (cancelled) return;
+      if (result.success && result.data) setDetail(result.data);
+      else setFailed(true);
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [expanded, orders]);
+
+  function expander(order: Order, mobile = false) {
+    if ((order.order_items?.length ?? 0) < 2) return null;
+    const open = expanded === order.order_id;
+    return <button type="button" aria-expanded={open} aria-label={`${open ? 'Ocultar' : 'Mostrar'} productos de ${getOrderCustomerName(order)}`}
+      className="inline-flex items-center gap-1 rounded-lg p-1.5 text-[#9C4A28] hover:bg-orange-50 cursor-pointer"
+      onClick={e => {
+        e.stopPropagation();
+        setDetail(null);
+        setFailed(false);
+        setExpanded(open ? null : order.order_id);
+      }}>
+      <ChevronRight size={15} className={open ? 'rotate-90' : ''} />
+      {mobile && (open ? 'Ocultar productos' : 'Mostrar productos')}
+    </button>;
+  }
+
+  const pagination = usePagination(filteredOrders, JSON.stringify([offerScope, filterDateFrom, filterDateTo, sortOrder, statusFilter, searchQuery]));
+
+  // Los totales abarcan el resultado filtrado completo.
+  const totalUnits = useMemo(() => {
     return filteredOrders.reduce((sum, o) => sum + (Number(o.quantity) || 0), 0);
   }, [filteredOrders]);
 
@@ -228,20 +323,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200">
-      {/* Toast flotante Realtime si no hay toast externo activo */}
-      {realtimeToast && (
-        <div className="fixed top-18 right-4 z-50 flex items-center gap-3 px-4 py-3 bg-[#231F1C] text-white text-xs font-semibold rounded-xl shadow-2xl border border-[#3A342F] animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span>{realtimeToast}</span>
-          <button
-            onClick={() => setRealtimeToast(null)}
-            className="p-1 hover:bg-white/10 rounded-md transition-colors ml-2 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
+      {editing && <EditOrder orderId={editing} onClose={() => setEditing(null)}
+        onSaved={() => { setEditing(null); fetchOrders(); }} />}
       {/* CABECERA PRINCIPAL */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -249,14 +332,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
             <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#231F1C]">
               Pedidos
             </h1>
-            {/* Resumen: X pedidos · Y platos */}
+            {/* Resumen: X pedidos · Y unidades */}
             {!loading && !error && (
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-[#FAF5F0] border border-[#F3E5D8] text-[#9C4A28] shadow-2xs">
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>
                   {filteredOrders.length}{' '}
-                  {filteredOrders.length === 1 ? 'pedido' : 'pedidos'} · {totalDishes}{' '}
-                  {totalDishes === 1 ? 'plato' : 'platos'}
+                  {filteredOrders.length === 1 ? 'pedido' : 'pedidos'} · {totalUnits}{' '}
+                  {totalUnits === 1 ? 'unidad' : 'unidades'}
                 </span>
               </div>
             )}
@@ -275,7 +358,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                     : 'text-[#524B43] hover:text-[#231F1C]'
                 }`}
               >
-                Oferta activa
+                Ofertas activas
               </button>
               <button
                 onClick={() => setOfferScope('all')}
@@ -365,15 +448,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Llegada: Desde
               </label>
-              <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#A3998E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="date"
-                  value={filterDateFrom}
-                  onChange={(e) => setFilterDateFrom(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 font-mono"
-                />
-              </div>
+              <DatePicker label="Llegada desde" value={filterDateFrom} onChange={setFilterDateFrom} />
             </div>
 
             {/* 2. Fecha Hasta (created_at) */}
@@ -381,15 +456,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Llegada: Hasta
               </label>
-              <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-[#A3998E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="date"
-                  value={filterDateTo}
-                  onChange={(e) => setFilterDateTo(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 font-mono"
-                />
-              </div>
+              <DatePicker label="Llegada hasta" value={filterDateTo} onChange={setFilterDateTo} />
             </div>
 
             {/* 3. Orden por llegada */}
@@ -397,17 +464,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Ordenar por llegada
               </label>
-              <div className="relative">
-                <ArrowUpDown className="w-3.5 h-3.5 text-[#A3998E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <select
-                  value={sortOrder}
-                  onChange={(e) => setSortOrder(e.target.value as any)}
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 cursor-pointer"
-                >
-                  <option value="recent_first">Más recientes primero</option>
-                  <option value="oldest_first">Más antiguos primero</option>
-                </select>
-              </div>
+              <Dropdown<typeof sortOrder> label="Ordenar por llegada" value={sortOrder} onChange={setSortOrder}
+                options={[
+                  { value: 'recent_first', label: 'Más recientes primero' },
+                  { value: 'oldest_first', label: 'Más antiguos primero' },
+                ]} />
             </div>
 
             {/* 4. Estado */}
@@ -415,17 +476,15 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                 Estado
               </label>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 cursor-pointer"
-              >
-                <option value="ALL">Todos los estados</option>
-                <option value="PEDIDO">Pedido recibido</option>
-                <option value="PREPARACION">En preparación</option>
-                <option value="ENVIADO">Enviado</option>
-                <option value="ENTREGADO">Entregado</option>
-              </select>
+              <Dropdown label="Estado del pedido" value={statusFilter} onChange={setStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Todos los estados' },
+                  { value: 'PEDIDO', label: 'Pedido recibido' },
+                  { value: 'PREPARACION', label: 'En preparación' },
+                  { value: 'ENVIADO', label: 'Enviado' },
+                  { value: 'PARCIAL', label: 'Entrega parcial' },
+                  { value: 'ENTREGADO', label: 'Entregado' },
+                ]} />
             </div>
 
             {/* 5. Búsqueda libre */}
@@ -458,7 +517,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
       )}
 
       {/* =========================================================================
-          ESTADO 1: CARGANDO (SKELETON con texto exacto “Trayendo datos del servidor”)
+          ESTADO 1: CARGANDO
          ========================================================================= */}
       {loading && (
         <ScreenSkeleton type="orders" />
@@ -550,169 +609,44 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
             </div>
           ) : (
             /* C. TABLA Y LISTADO CON DATOS (Desktop y Mobile) */
-            <div className="space-y-4">
-              {/* =========================================================================
-                  TABLA DESKTOP (Sección 3):
-                  Información operativa que aparece PRIMERO en las columnas principales:
-                  1. Ubicación (customers.sector)
-                  2. Manzana (customers.block)
-                  3. Villa (customers.house)
-                  4. Método de pago (payment_method.name)
-                  5. Estado (status.name)
-                  6. Observaciones (notes)
-                  Seguido de:
-                  - Cliente (nombre + apellido - sin interpretar 'Pendiente' como estado)
-                  - Teléfono
-                  - Producto
-                  - Cantidad
-                  - Precio unitario
-                  - Total
-                  - Llegada (created_at en UTC-05:00)
-                  - Código (order_code o '—', nunca UUID como título principal)
-                 ========================================================================= */}
+            <div ref={pagination.startRef} className="scroll-mt-24 space-y-4">
               <div className="hidden lg:block bg-white border border-[#EAE3D9] rounded-2xl overflow-hidden shadow-xs">
                 <div className="overflow-x-auto max-w-full">
-                  <table className="w-full text-left border-collapse min-w-[1280px]">
-                    <thead>
-                      <tr className="bg-[#FAF8F5] border-b border-[#EAE3D9] text-[11px] font-semibold text-[#7A7269] uppercase tracking-wider">
-                        {/* 1. UBICACIÓN OPERATIVA PRIMERO */}
-                        <th className="py-3.5 px-4 sticky left-0 z-10 bg-[#FAF8F5] shadow-[2px_0_6px_-2px_rgba(0,0,0,0.06)]">
-                          Ubicación (Sector)
-                        </th>
-                        <th className="py-3.5 px-3">Mz.</th>
-                        <th className="py-3.5 px-3">Villa</th>
-
-                        {/* 2. PAGO Y ESTADO */}
-                        <th className="py-3.5 px-4">Método de pago</th>
-                        <th className="py-3.5 px-4">Estado</th>
-
-                        {/* 3. OBSERVACIONES */}
-                        <th className="py-3.5 px-4 max-w-[180px]">Observaciones</th>
-
-                        {/* 4. CLIENTE & CONTACTO */}
-                        <th className="py-3.5 px-4">Cliente</th>
-                        <th className="py-3.5 px-3">Teléfono</th>
-
-                        {/* 5. PRODUCTO & MONTOS */}
-                        <th className="py-3.5 px-4">Producto</th>
-                        <th className="py-3.5 px-3 text-center">Cant.</th>
-                        <th className="py-3.5 px-3 text-right">P. Unit.</th>
-                        <th className="py-3.5 px-4 text-right">Total</th>
-
-                        {/* 6. LLEGADA Y CÓDIGO */}
-                        <th className="py-3.5 px-4">Llegada (UTC-05:00)</th>
-                        <th className="py-3.5 px-3 text-[#A3998E]">Código</th>
-
-                        {/* Acciones */}
-                        <th className="py-3.5 px-4 text-right sticky right-0 bg-[#FAF8F5] shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.04)]">
-                          Acción
-                        </th>
-                      </tr>
+                  <table className="w-full text-left min-w-[975px]">
+                    <thead className="bg-[#FAF8F5] text-[11px] text-[#7A7269] uppercase tracking-wide">
+                      <tr>{['Ubicación','Método de pago','Cobro','Estado','Observaciones','Cliente','Teléfono','Unidades','Producto','Acción'].map(title =>
+                        <th key={title} className="px-3 py-4 font-semibold">{title}</th>)}</tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2EDE4] text-xs">
-                      {filteredOrders.map((order) => {
-                        const clientName = getOrderCustomerName(order);
-                        const sector = getOrderSector(order);
-                        const block = getOrderBlock(order);
-                        const house = getOrderHouse(order);
-                        const phone = getOrderPhone(order);
-                        const product = getOrderProductName(order);
-                        const paymentMethod = getOrderPaymentMethodName(order);
-                        const statusName = getOrderStatusName(order);
-                        const statusCode = getOrderStatusCode(order);
-                        const codeDisplay = getOrderCodeDisplay(order);
-                        const notes = order.notes && order.notes.trim() ? order.notes.trim() : null;
-
+                      {pagination.rows.map(order => {
+                        const items = order.order_items ?? [];
                         return (
-                          <tr
-                            key={order.order_id}
-                            onClick={() => onSelectOrder(order)}
-                            className="hover:bg-[#FAF8F5] transition-colors cursor-pointer group"
-                          >
-                            {/* 1. Ubicación (Sector) - Sticky Left */}
-                            <td className="py-3.5 px-4 font-semibold text-[#231F1C] sticky left-0 z-10 bg-white group-hover:bg-[#FAF8F5] transition-colors shadow-[2px_0_6px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <MapPin className="w-3.5 h-3.5 text-[#9C4A28] shrink-0" />
-                                <span>{sector}</span>
+                          <React.Fragment key={order.order_id}>
+                          <tr onClick={() => onSelectOrder(order)}
+                            className="hover:bg-[#FAF8F5] group cursor-pointer [&>td]:px-3 [&>td]:py-4">
+                            <td className="font-medium"><div className="flex gap-1 items-center">
+                              {expander(order)}
+                              <MapPin size={14} className="text-[#9C4A28] shrink-0" />
+                              <div>{getOrderSector(order)} · Mz. {getOrderBlock(order)} · V. {getOrderHouse(order)}
+                                {items.length === 1 && <div><DeliveryTime value={items[0].delivery_at} /></div>}
                               </div>
+                            </div></td>
+                            <td><Payment order={order} /></td>
+                            <td><PaymentStatus summary={order.payment_summary} /></td>
+                            <td><DeliveryStatus order={order} /></td>
+                            <td className="max-w-44 wrap-anywhere">{items.length > 1
+                              ? <span className="text-[#8C827A]">Ver detalle</span>
+                              : <Note text={order.notes || items[0]?.notes} />}</td>
+                            <td>{getOrderCustomerName(order)}</td>
+                            <td>{getOrderPhone(order)}</td>
+                            <td><span className="bg-[#F2EDE4] font-semibold rounded px-2 py-1">{order.quantity}</span></td>
+                            <td className="max-w-44 wrap-anywhere" title={getOrderProductName(order)}>
+                              {items[0]?.product_name_snapshot ?? getOrderProductName(order)}{' '}
+                              {items.length > 1 && <span className="inline-block rounded bg-[#F2EDE4] px-1 text-[11px]">+{items.length - 1} más</span>}
                             </td>
-
-                            {/* 2. Manzana */}
-                            <td className="py-3.5 px-3 font-mono font-medium text-[#231F1C] whitespace-nowrap">
-                              {block}
-                            </td>
-
-                            {/* 3. Villa */}
-                            <td className="py-3.5 px-3 font-mono font-medium text-[#231F1C] whitespace-nowrap">
-                              {house}
-                            </td>
-
-                            {/* 4. Método de pago */}
-                            <td className="py-3.5 px-4 whitespace-nowrap text-[#524B43]">
-                              <div className="flex items-center gap-1.5">
-                                <CreditCard className="w-3.5 h-3.5 text-[#7A7269] shrink-0" />
-                                <span>{paymentMethod}</span>
-                              </div>
-                            </td>
-
-                            {/* 5. Estado */}
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <StatusBadge status={statusCode} size="sm" />
-                            </td>
-
-                            {/* 6. Observaciones */}
-                            <td className="py-3.5 px-4 max-w-[200px] truncate">
-                              {notes ? (
-                                <span className="text-[#9C4A28] bg-[#FAF5F0] border border-[#F3E5D8] px-2 py-0.5 rounded text-[11px] block truncate" title={notes}>
-                                  {notes}
-                                </span>
-                              ) : (
-                                <span className="text-[#A3998E]">—</span>
-                              )}
-                            </td>
-
-                            {/* 7. Nombre y apellido del cliente */}
-                            <td className="py-3.5 px-4 font-medium text-[#231F1C] whitespace-nowrap">
-                              <span>{clientName}</span>
-                            </td>
-
-                            {/* 8. Teléfono */}
-                            <td className="py-3.5 px-3 font-mono text-[#524B43] whitespace-nowrap">
-                              {phone}
-                            </td>
-
-                            {/* 9. Producto */}
-                            <td className="py-3.5 px-4 font-medium text-[#524B43] max-w-xs truncate" title={product}>
-                              {product}
-                            </td>
-
-                            {/* 10. Cantidad */}
-                            <td className="py-3.5 px-3 text-center font-mono font-bold text-[#231F1C] tabular-nums">
-                              {order.quantity}
-                            </td>
-
-                            {/* 11. Precio unitario */}
-                            <td className="py-3.5 px-3 text-right font-mono text-[#524B43] tabular-nums whitespace-nowrap">
-                              ${Number(order.unit_price || 0).toFixed(2)}
-                            </td>
-
-                            {/* 12. Total */}
-                            <td className="py-3.5 px-4 text-right font-mono font-bold text-[#231F1C] tabular-nums whitespace-nowrap">
-                              ${Number(order.total_amount || 0).toFixed(2)}
-                            </td>
-
-                            {/* 13. Llegada (created_at en UTC-05:00) */}
-                            <td className="py-3.5 px-4 font-mono text-[11px] text-[#524B43] whitespace-nowrap">
-                              {formatEcuadorDateTime(order.created_at)}
-                            </td>
-
-                            {/* 14. Código (order_code o '—') */}
-                            <td className="py-3.5 px-3 font-mono text-[11px] text-[#A3998E] whitespace-nowrap">
-                              {codeDisplay}
-                            </td>
-
                             {/* Acciones */}
                             <td className="py-3.5 px-4 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#FAF8F5] transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.04)]">
+                              {editButton(order)}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -725,21 +659,12 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                               </button>
                             </td>
                           </tr>
+                          {expanded === order.order_id && <ExpandedItems detail={detail} failed={failed} />}
+                          </React.Fragment>
                         );
                       })}
                     </tbody>
                   </table>
-                </div>
-
-                {/* Pie de tabla con resumen */}
-                <div className="px-4 py-3 bg-[#FAF8F5] border-t border-[#EAE3D9] flex items-center justify-between text-xs text-[#7A7269]">
-                  <span>
-                    Mostrando {filteredOrders.length} de {orders.length}{' '}
-                    {orders.length === 1 ? 'pedido' : 'pedidos'}
-                  </span>
-                  <span className="text-[11px] hidden sm:inline text-[#524B43]">
-                    Desplaza horizontalmente para consultar la información completa
-                  </span>
                 </div>
               </div>
 
@@ -755,17 +680,14 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   Manteniendo las etiquetas claras.
                  ========================================================================= */}
               <div className="lg:hidden space-y-3">
-                {filteredOrders.map((order) => {
+                {pagination.rows.map((order) => {
                   const clientName = getOrderCustomerName(order);
                   const sector = getOrderSector(order);
                   const block = getOrderBlock(order);
                   const house = getOrderHouse(order);
                   const phone = getOrderPhone(order);
                   const product = getOrderProductName(order);
-                  const paymentMethod = getOrderPaymentMethodName(order);
-                  const statusCode = getOrderStatusCode(order);
-                  const codeDisplay = getOrderCodeDisplay(order);
-                  const notes = order.notes && order.notes.trim() ? order.notes.trim() : null;
+                  const items = order.order_items ?? [];
 
                   return (
                     <div
@@ -780,7 +702,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                             <MapPin className="w-3.5 h-3.5 text-[#9C4A28] shrink-0" />
                             <span>Ubicación: {sector}</span>
                           </div>
-                          <StatusBadge status={statusCode} size="sm" />
+                          <DeliveryStatus order={order} />
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-[#F2EDE4]">
@@ -797,20 +719,15 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                         <div className="text-xs pt-1 border-t border-[#F2EDE4] flex items-center justify-between">
                           <div>
                             <span className="text-[#7A7269]">Método de pago:</span>{' '}
-                            <strong className="text-[#231F1C]">{paymentMethod}</strong>
+                            <Payment order={order} />
                           </div>
-                          {codeDisplay !== '—' && (
-                            <div className="text-[11px] font-mono text-[#7A7269]">
-                              Código: {codeDisplay}
-                            </div>
-                          )}
                         </div>
 
-                        {notes && (
-                          <div className="text-xs bg-white border border-[#F3E5D8] text-[#9C4A28] p-2 rounded-lg">
-                            <strong className="font-semibold">Observaciones:</strong> {notes}
-                          </div>
-                        )}
+                        <div className="flex flex-wrap gap-2 items-center text-xs">
+                          <PaymentStatus summary={order.payment_summary} />
+                          {items.length > 1 ? <span className="text-stone-500">Ver detalle</span> :
+                            <><DeliveryTime value={items[0]?.delivery_at} /><Note text={order.notes || items[0]?.notes} /></>}
+                        </div>
                       </div>
 
                       {/* SEGUNDO BLOQUE: CLIENTE Y DETALLES DEL PEDIDO */}
@@ -832,17 +749,17 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                           Llegada: {formatEcuadorDateTime(order.created_at)}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[#7A7269]">
-                            (${Number(order.unit_price || 0).toFixed(2)} c/u)
-                          </span>
                           <span className="font-mono text-sm font-bold text-[#231F1C] tabular-nums">
                             ${Number(order.total_amount || 0).toFixed(2)}
                           </span>
                         </div>
                       </div>
 
+                      {expander(order, true)}
+                      {expanded === order.order_id && <ExpandedItems mobile detail={detail} failed={failed} />}
                       {/* Botón Ver Detalle */}
                       <div className="pt-2 border-t border-[#F2EDE4] flex justify-end">
+                        {editButton(order)}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -858,6 +775,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                   );
                 })}
               </div>
+              <Pagination {...pagination.controls} />
             </div>
           )}
         </>

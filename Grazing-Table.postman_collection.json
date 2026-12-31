@@ -1,0 +1,4307 @@
+{
+  "info": {
+    "name": "Grazing Table | API Express + Supabase v2",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Colección conciliada con feature/dev-dsanchez y migraciones Supabase 2026-12-25. Diferencia Express legado y Data API/RPC/Storage. Consulta DOCUMENTACION_API.md. Crea un entorno local, configura URL y publishableKey, email/password, inicia sesión. Las escrituras requieren allowWrites=true y confirmWriteTarget exactamente igual al host de pruebas. Los UUID de escritura se configuran por separado de los de lectura. No ejecutar la colección completa con escrituras habilitadas. No guardar secretos ni tokens en el repositorio."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "supabaseUrl",
+      "value": "https://gwmrgdbdrsvugtpwqhdu.supabase.co",
+      "type": "string"
+    },
+    {
+      "key": "publishableKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "allowWrites",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "confirmWriteTarget",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "offerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orderItemId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testCustomerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testOfferId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testSecondOfferId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testLegacyOrderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testOrderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testOrderItemId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testPaymentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "expectedUpdatedAt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "phone",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testPhone",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "normalizedPhone",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "date",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "fromDate",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "toDate",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "statusIds",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "paymentCatalogTypeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "statusCatalogTypeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "paymentMethodId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "statusId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "nextStatusId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "cutoff",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "delivery",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "imagePath",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "imageMime",
+      "value": "image/jpeg",
+      "type": "string"
+    },
+    {
+      "key": "voidedAt",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Estado y autenticación",
+      "description": "Iniciar por health y login. No exportar tokens ni credenciales.",
+      "item": [
+        {
+          "name": "Estado del servidor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/health",
+            "description": "Comprueba estado de configuración y origen de datos; no prueba que la consulta remota funcione.\n\nCapa: Express. Acceso: Pública. Resultado esperado: 200 • {success,data:{status,dataSource,supabase,appsScriptPreserved,timestamp},error}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Iniciar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/auth/v1/token?grant_type=password",
+            "description": "Autentica con Supabase Auth y guarda accessToken y userId exclusivamente en el entorno local de Postman.\n\nCapa: Auth. Acceso: Pública. Resultado esperado: 200 • sesión con access_token y user; 400/401 si credenciales inválidas.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}",
+                  "pm.environment.unset(\"accessToken\");pm.environment.unset(\"userId\");",
+                  "if(!pm.variables.get(\"email\")||!pm.variables.get(\"password\")){console.warn(\"Configura email y password en el entorno local\");pm.execution.skipRequest();}",
+                  "pm.request.body.update(JSON.stringify({email:pm.variables.get(\"email\"),password:pm.variables.get(\"password\")}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Token válido\",()=>{pm.expect(r.access_token).to.be.a(\"string\").and.not.empty;pm.expect(r.user.id).to.be.a(\"string\");});",
+                  "if(pm.response.code===200&&r.access_token&&r.user?.id){pm.environment.set(\"accessToken\",r.access_token);pm.environment.set(\"userId\",r.user.id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Comprobar perfil activo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/profiles?select=user_id,display_name,role,is_active&user_id=eq.{{userId}}",
+            "description": "Confirma perfil propio, rol e is_active. El servidor Express requiere perfil activo.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: 200 • array de un perfil visible."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"userId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));",
+                  "pm.test(\"Perfil activo\",()=>{pm.expect(r).to.have.length(1);pm.expect(r[0].is_active).to.equal(true);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 · Express — consultas actuales",
+      "description": "Rutas que usa src/services/apiClient.ts; algunas devuelven datos de respaldo.",
+      "item": [
+        {
+          "name": "Resumen",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/dashboard",
+            "description": "Incluye active_offers, active_offer por compatibilidad, métricas y hasta cinco pedidos recientes. Solo modelo antiguo; puede omitir pedidos v2.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Listado de ofertas activas\", () => pm.expect(r.data.active_offers).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Resumen por fecha",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/dashboard?date={{date}}",
+            "description": "Filtra created_at por prefijo YYYY-MM-DD en el servidor; no convierte a hora de Ecuador. No admite filtro offer_id real.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"date\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Listado de ofertas activas\", () => pm.expect(r.data.active_offers).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Métodos de pago",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/catalog_items?catalog_type_id={{paymentCatalogTypeId}}",
+            "description": "Catálogo de métodos de pago; el servidor devuelve constantes locales, no consulta la tabla.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"paymentCatalogTypeId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Estados de pedido",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/catalog_items?catalog_type_id={{statusCatalogTypeId}}",
+            "description": "Catálogo de estados; implementado con constantes locales.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"statusCatalogTypeId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Catálogos sin filtro",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/catalog_items",
+            "description": "Devuelve ambos catálogos locales.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Clientes activos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/customers",
+            "description": "Lista clientes activos. Puede recurrir a datos en memoria si Supabase falla.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Buscar cliente por teléfono",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/customers/search?customer_phone={{phone}}",
+            "description": "Busca por teléfono; acepta customer_phone o phone.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"phone\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Oferta activa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers/active",
+            "description": "Devuelve una sola oferta activa (la más reciente) o null; no usar para listar múltiples ofertas.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Ofertas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers",
+            "description": "Lista ofertas; el parámetro date está aceptado en Express pero no se aplica en el servicio.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Ofertas activas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers?is_active=true",
+            "description": "Devuelve todas las ofertas activas, con description e image_path. Usa la carpeta 13 para consultar la portada.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Todas las ofertas están activas\", () => { pm.expect(r.data).to.be.an(\"array\"); for(const o of r.data){pm.expect(o.is_active).to.equal(true);pm.expect(o).to.include.keys(\"offer_id\",\"image_path\",\"description\");} });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Pedidos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders",
+            "description": "Lista pedidos del modelo legado usando offers!inner; los pedidos v2 con offer_id null quedan fuera. date, status y search no se aplican aunque figuran en tipos.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Pedidos por oferta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders?offer_id={{offerId}}",
+            "description": "Filtro por oferta del modelo legado; no aplica si active_offer_only=true.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"offerId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Pedidos de ofertas activas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders?active_offer_only=true",
+            "description": "Filtra la relación offers.is_active. Alternativa: offers.is_active=eq.true. No incluye los pedidos v2.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Detalle del pedido",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "description": "Lee cabecera y relaciones antiguas; no devuelve items[] ni resumen de pagos.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cronología del pedido",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/timeline",
+            "description": "Lee order_status_history, no order_history de auditoría JSON.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 · Express — manual público",
+      "description": "Rutas con redirección HTTP al manual DOCX.",
+      "item": [
+        {
+          "name": "Descargar · /api/manual-usuario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/manual-usuario",
+            "description": "Redirige a /Manual_de_Usuario_Grazing_Table.docx. Con redirecciones automáticas Postman puede recibir el archivo.\n\nCapa: Express. Acceso: Pública. Resultado esperado: 302 o 200 tras seguir la redirección.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Manual o redirección\",()=>pm.expect([200,302]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Descargar · /api/download/manual",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/download/manual",
+            "description": "Redirige a /Manual_de_Usuario_Grazing_Table.docx. Con redirecciones automáticas Postman puede recibir el archivo.\n\nCapa: Express. Acceso: Pública. Resultado esperado: 302 o 200 tras seguir la redirección.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Manual o redirección\",()=>pm.expect([200,302]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 · Express — alias de historial",
+      "description": "Alias existentes. No confundir con el PostgREST real de Supabase.",
+      "item": [
+        {
+          "name": "Historial · /api/orders/{{orderId}}/history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/history",
+            "description": "Alias de getOrderHistory: devuelve historial de estados, aunque la ruta diga order_history. Las rutas /rest/v1 de esta carpeta son del host Express local.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial · /api/order_history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/order_history?order_id=eq.{{orderId}}",
+            "description": "Alias de getOrderHistory: devuelve historial de estados, aunque la ruta diga order_history. Las rutas /rest/v1 de esta carpeta son del host Express local.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial · /api/order_status_history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/order_status_history?order_id=eq.{{orderId}}",
+            "description": "Alias de getOrderHistory: devuelve historial de estados, aunque la ruta diga order_history. Las rutas /rest/v1 de esta carpeta son del host Express local.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial · /rest/v1/order_history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rest/v1/order_history?order_id=eq.{{orderId}}",
+            "description": "Alias de getOrderHistory: devuelve historial de estados, aunque la ruta diga order_history. Las rutas /rest/v1 de esta carpeta son del host Express local.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial · /rest/v1/order_status_history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/rest/v1/order_status_history?order_id=eq.{{orderId}}",
+            "description": "Alias de getOrderHistory: devuelve historial de estados, aunque la ruta diga order_history. Las rutas /rest/v1 de esta carpeta son del host Express local.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 · Express — escrituras LEGACY",
+      "description": "Solo entorno de pruebas. No usar para pedidos múltiples ni cobros.",
+      "item": [
+        {
+          "name": "Crear cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "description": "Crea cliente; el teléfono debe ser único tras normalización.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Cliente\",\n  \"customer_last_name\": \"Prueba\",\n  \"customer_email\": \"prueba@example.com\",\n  \"customer_phone\": \"{{testPhone}}\",\n  \"sector\": \"Prueba\",\n  \"block\": \"A\",\n  \"house\": \"1\",\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testPhone\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=r.success?r.data:null;if(row?.customer_id)pm.environment.set(\"testCustomerId\",row.customer_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Editar cliente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers/{{testCustomerId}}",
+            "description": "Actualiza campos permitidos del cliente (nombre, apellidos, email, teléfono, sector, manzana, villa, estado).\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"house\": \"2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testCustomerId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Desactivar cliente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers/{{testCustomerId}}",
+            "description": "Eliminación lógica: is_active=false. No elimina historial ni pedidos.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testCustomerId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Crear oferta inactiva",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/offers",
+            "description": "Crea una oferta sin portada. Activarla conserva las demás ofertas activas.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Oferta de prueba\",\n  \"unit_price\": 4,\n  \"order_cutoff_at\": \"{{cutoff}}\",\n  \"delivery_at\": \"{{delivery}}\",\n  \"is_active\": false,\n  \"description\": \"Oferta de prueba sin portada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"cutoff\",",
+                  "  \"delivery\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=r.success?r.data:null;if(row?.offer_id)pm.environment.set(\"testOfferId\",row.offer_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Editar oferta",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/offers/{{testOfferId}}",
+            "description": "Permite product_name, description, unit_price, order_cutoff_at, delivery_at e is_active. La portada se adjunta al crear.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Oferta de prueba actualizada\",\n  \"unit_price\": 4,\n  \"description\": \"Oferta de prueba sin portada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Activar oferta sin desactivar las demás",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers/{{testOfferId}}/activate",
+            "description": "Activa solo testOfferId y conserva las demás ofertas activas.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Crear pedido de un producto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "description": "Contrato legado de cabecera. Number(unit_price)||4 impide enviar precio cero; no acepta discount_reason ni items. No utilizar para cortesías ni pedidos v2.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": \"{{testCustomerId}}\",\n  \"offer_id\": \"{{testOfferId}}\",\n  \"quantity\": 2,\n  \"unit_price\": 4,\n  \"total_amount\": 8,\n  \"payment_method_id\": \"{{paymentMethodId}}\",\n  \"status_id\": \"{{statusId}}\",\n  \"notes\": \"Prueba Postman\",\n  \"marketing_opt_in\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testCustomerId\",",
+                  "  \"testOfferId\",",
+                  "  \"paymentMethodId\",",
+                  "  \"statusId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=r.success?r.data:null;if(row?.order_id)pm.environment.set(\"testLegacyOrderId\",row.order_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cambiar estado legado",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{testLegacyOrderId}}",
+            "description": "Solo procesa status_id y changed_by; no es una edición integral. No usar con órdenes v2.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testLegacyOrderId\",",
+                  "  \"nextStatusId\",",
+                  "  \"userId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Desactivar oferta",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/offers/{{testOfferId}}",
+            "description": "Desactivación lógica de oferta.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 · Express — alias de escritura",
+      "description": "Compatibilidad, no son endpoints adicionales de Supabase.",
+      "item": [
+        {
+          "name": "Cambiar estado con POST",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{testLegacyOrderId}}/status",
+            "description": "Alias para cambiar estado legado.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testLegacyOrderId\",",
+                  "  \"nextStatusId\",",
+                  "  \"userId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Desactivar oferta con POST",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers/{{testOfferId}}/deactivate",
+            "description": "Alias para desactivar.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Editar oferta · /offers",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/offers?offer_id=eq.{{testOfferId}}",
+            "description": "Alias de edición. Admite description y conserva image_path.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Oferta prueba actualizada\",\n  \"unit_price\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Editar oferta · /rest/v1/offers",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}",
+            "description": "Alias de edición. Admite description y conserva image_path.\n\nCapa: Express. Acceso: ADMIN. Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Oferta prueba actualizada\",\n  \"unit_price\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cambiar estado · /orders",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/orders?order_id=eq.{{testLegacyOrderId}}",
+            "description": "Alias Express de cambio de estado; requiere status_id.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testLegacyOrderId\",",
+                  "  \"nextStatusId\",",
+                  "  \"userId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cambiar estado · /rest/v1/orders",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/rest/v1/orders?order_id=eq.{{testLegacyOrderId}}",
+            "description": "Alias Express de cambio de estado; requiere status_id.\n\nCapa: Express. Acceso: Sesión con perfil activo (el proxy no distingue roles). Resultado esperado: HTTP 200, {success,data,error}; comprobar success.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status_id\": \"{{nextStatusId}}\",\n  \"changed_by\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testLegacyOrderId\",",
+                  "  \"nextStatusId\",",
+                  "  \"userId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "07 · Supabase — catálogos, clientes y ofertas",
+      "description": "Data API directa con publishableKey + JWT. No usar clave secreta.",
+      "item": [
+        {
+          "name": "Tipos de catálogo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/catalog_types?select=*&is_active=eq.true&order=code",
+            "description": "Obtiene UUID reales de tipos PAYMENT_METHOD y ORDER_STATUS.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));",
+                  "if(pm.response.code===200){for(const row of r){if(row.code===\"PAYMENT_METHOD\")pm.environment.set(\"paymentCatalogTypeId\",row.catalog_type_id);if(row.code===\"ORDER_STATUS\")pm.environment.set(\"statusCatalogTypeId\",row.catalog_type_id);}}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Métodos de pago",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/catalog_items?select=*&catalog_type_id=eq.{{paymentCatalogTypeId}}&is_active=eq.true&order=sort_order",
+            "description": "Consulta catálogo real; copiar el catalog_item_id del código deseado.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"paymentCatalogTypeId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Estados",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/catalog_items?select=*&catalog_type_id=eq.{{statusCatalogTypeId}}&is_active=eq.true&order=sort_order",
+            "description": "Consulta catálogo real; copiar el catalog_item_id del código deseado.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"statusCatalogTypeId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Clientes activos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/customers?select=*&is_active=eq.true&order=customer_name",
+            "description": "Lista clientes para elegir customerId; no guarda automáticamente el primer ID.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Buscar por teléfono normalizado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/customers?select=*&customer_phone_normalized=eq.{{normalizedPhone}}&is_active=eq.true",
+            "description": "Busca por número normalizado en texto, por ejemplo 5939XXXXXXXX; no enviar + ni espacios.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"normalizedPhone\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Ofertas activas (múltiples)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?select=*&is_active=eq.true&order=delivery_at.asc",
+            "description": "Devuelve todas las ofertas activas, incluyendo image_path y description.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Todas las ofertas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?select=*&order=created_at.desc",
+            "description": "Incluye activas e inactivas y campos nuevos.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Detalle de oferta",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?select=*&offer_id=eq.{{offerId}}",
+            "description": "Consulta oferta por UUID.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"offerId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Crear oferta sin desactivar las otras",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers",
+            "description": "Crea oferta directamente. RLS permite ADMIN. is_active=true no desactiva otras ofertas.\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_name\": \"Oferta de prueba\",\n  \"unit_price\": 4,\n  \"order_cutoff_at\": \"{{cutoff}}\",\n  \"delivery_at\": \"{{delivery}}\",\n  \"is_active\": true,\n  \"description\": \"Producto de prueba\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"cutoff\",",
+                  "  \"delivery\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=Array.isArray(r)?r[0]:r;if(row?.offer_id)pm.environment.set(\"testOfferId\",row.offer_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Activar oferta sin desactivar las demás",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}",
+            "description": "Actualiza únicamente la oferta identificada. No tiene el efecto colateral del endpoint Express.\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Editar oferta y descripción",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}",
+            "description": "Actualiza datos de la oferta; usar UUID exacto. Cambiar precio no modifica snapshots de ventas anteriores.\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Descripción actualizada\",\n  \"unit_price\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Desactivar oferta individual",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}",
+            "description": "Elimina lógicamente una oferta.\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Crear cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/customers",
+            "description": "El trigger normaliza teléfono y la restricción única impide duplicados.\n\nCapa: PostgREST. Acceso: ADMIN / OPERATOR. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Cliente\",\n  \"customer_last_name\": \"Prueba\",\n  \"customer_email\": \"prueba@example.com\",\n  \"customer_phone\": \"{{testPhone}}\",\n  \"sector\": \"Prueba\",\n  \"block\": \"A\",\n  \"house\": \"1\",\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testPhone\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=Array.isArray(r)?r[0]:r;if(row?.customer_id)pm.environment.set(\"testCustomerId\",row.customer_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Editar / desactivar cliente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/customers?customer_id=eq.{{testCustomerId}}",
+            "description": "El ejemplo edita villa; sustituir por is_active:false para eliminación lógica, sin borrar pedidos.\n\nCapa: PostgREST. Acceso: ADMIN / OPERATOR. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"house\": \"2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testCustomerId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08 · Supabase — pedidos y detalle v2",
+      "description": "Consultas directas compatibles con pedidos antiguos y múltiples.",
+      "item": [
+        {
+          "name": "Pedidos activos con detalles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/orders?select=*,order_items(*)&is_active=eq.true&order=created_at.desc",
+            "description": "Devuelve cabeceras y detalles, incluidos detalles desactivados. Para operación usar siguiente consulta.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Pedidos operativos con detalles activos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/orders?select=*,order_items!inner(*)&is_active=eq.true&order_items.is_active=eq.true&order=created_at.desc",
+            "description": "Inner join aplica filtro de detalle y excluye cabeceras sin detalles activos.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Pedidos por oferta activa específica",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/orders?select=*,order_items!inner(*,offers!inner(offer_id,product_name,is_active))&is_active=eq.true&order_items.is_active=eq.true&order_items.offer_id=eq.{{offerId}}&order_items.offers.is_active=eq.true",
+            "description": "Filtra cabeceras por detalles de una oferta activa, solo retorna detalles coincidentes; no usar subtotal completo de cabecera para sumar por oferta.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"offerId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Pedidos por rango de fechas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/orders?select=*,order_items(*)&is_active=eq.true&created_at=gte.{{fromDate}}&created_at=lt.{{toDate}}&order=created_at.desc",
+            "description": "Rango semiabierto [inicio, fin) ISO 8601; usar límites UTC o codificar el + como %2B. Ecuador UTC-05:00.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"fromDate\",",
+                  "  \"toDate\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Pedidos por varios estados",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/orders?select=*,order_items(*)&is_active=eq.true&status_id=in.({{statusIds}})&order=created_at.desc",
+            "description": "statusIds es una lista de UUID separados por coma, sin paréntesis; filtra estado general.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"statusIds\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Detalle de pedido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/orders?select=*,order_items(*)&order_id=eq.{{orderId}}",
+            "description": "Incluye histórico lógico de líneas activas/inactivas. No confundir con Express.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Detalle de prueba / token de concurrencia",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/orders?select=*,order_items(*)&order_id=eq.{{testOrderId}}",
+            "description": "Antes de editar o cancelar, leer updated_at actual y seleccionar los IDs de líneas que se conservarán.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"testOrderId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));",
+                  "if(pm.response.code===200&&r.length===1)pm.environment.set(\"expectedUpdatedAt\",r[0].updated_at);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Líneas activas del pedido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_items?select=*&order_id=eq.{{orderId}}&is_active=eq.true&order=created_at.asc",
+            "description": "Lee snapshots, descuentos, cantidades, subtotal y estado de cada detalle. No hay escritura directa de detalles.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Líneas por oferta para dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_items?select=order_id,offer_id,product_name_snapshot,quantity,subtotal,status_id,orders!inner(is_active)&is_active=eq.true&orders.is_active=eq.true&offer_id=eq.{{offerId}}",
+            "description": "Agrupar quantity y subtotal del detalle; deduplicar order_id para contar pedidos; no sumar total_amount de cabecera por oferta.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"offerId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09 · Supabase — RPC pedidos v2 (escritura)",
+      "description": "Autenticación JWT de ADMIN/OPERATOR. Ejecutar individualmente en pruebas: el frontend aún usa contrato legado.",
+      "item": [
+        {
+          "name": "Crear pedido multiproducto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/rpc/save_order_v2",
+            "description": "Crea cabecera y detalles en transacción; obtiene nombre y precio originales de ofertas activas. Omitir unit_price para precio normal.\n\nCapa: RPC. Acceso: ADMIN / OPERATOR. Resultado esperado: 200 • objeto de pedido con items[] y payment; error PostgREST {code,message,details,hint} si falla.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_order\": {\n    \"customer_id\": \"{{testCustomerId}}\",\n    \"payment_method_id\": \"{{paymentMethodId}}\",\n    \"notes\": \"Prueba multiproducto\",\n    \"marketing_opt_in\": false,\n    \"items\": [\n      {\n        \"offer_id\": \"{{testOfferId}}\",\n        \"quantity\": 2\n      },\n      {\n        \"offer_id\": \"{{testSecondOfferId}}\",\n        \"quantity\": 1\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testCustomerId\",",
+                  "  \"paymentMethodId\",",
+                  "  \"testOfferId\",",
+                  "  \"testSecondOfferId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}",
+                  "if(pm.variables.get(\"testOfferId\")===pm.variables.get(\"testSecondOfferId\")){console.warn(\"Selecciona dos ofertas distintas activas\");pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"RPC HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Pedido y total\",()=>{pm.expect(r.order_id).to.be.a(\"string\");pm.expect(r.total_amount).to.be.a(\"number\");});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=Array.isArray(r)?r[0]:r;if(row?.order_id)pm.environment.set(\"testOrderId\",row.order_id);if(row?.updated_at)pm.environment.set(\"expectedUpdatedAt\",row.updated_at); if(row?.items?.[0])pm.environment.set(\"testOrderItemId\",row.items[0].order_item_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Crear pedido con precio especial",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/rpc/save_order_v2",
+            "description": "Precio de ejemplo $2 para una oferta de $4; configurar ofertas de prueba adecuadas. Descuento >=50% exige motivo. Total se calcula en DB.\n\nCapa: RPC. Acceso: ADMIN / OPERATOR. Resultado esperado: 200 • objeto de pedido con items[] y payment; error PostgREST {code,message,details,hint} si falla.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_order\": {\n    \"customer_id\": \"{{testCustomerId}}\",\n    \"payment_method_id\": \"{{paymentMethodId}}\",\n    \"notes\": \"Prueba multiproducto\",\n    \"marketing_opt_in\": false,\n    \"items\": [\n      {\n        \"offer_id\": \"{{testOfferId}}\",\n        \"quantity\": 1,\n        \"unit_price\": 2,\n        \"discount_reason\": \"Descuento autorizado de prueba\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testCustomerId\",",
+                  "  \"paymentMethodId\",",
+                  "  \"testOfferId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"RPC HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Pedido y total\",()=>{pm.expect(r.order_id).to.be.a(\"string\");pm.expect(r.total_amount).to.be.a(\"number\");});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=Array.isArray(r)?r[0]:r;if(row?.order_id)pm.environment.set(\"testOrderId\",row.order_id);if(row?.updated_at)pm.environment.set(\"expectedUpdatedAt\",row.updated_at);if(row?.items?.[0])pm.environment.set(\"testOrderItemId\",row.items[0].order_item_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Editar pedido completo / estado de línea",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/rpc/save_order_v2",
+            "description": "ENVÍA TODOS los detalles que deben permanecer. El ejemplo conserva una sola línea y desactiva las omitidas; agregar manualmente las demás con sus order_item_id. expected_updated_at impide sobrescribir cambios. Si ya está cobrado/entregado, ADMIN + change_reason. Para cambiar oferta, sustituir offer_id por otra activa; si se cambia cliente, cobros vigentes lo bloquean.\n\nCapa: RPC. Acceso: ADMIN / OPERATOR. Resultado esperado: 200 • objeto de pedido con items[] y payment; error PostgREST {code,message,details,hint} si falla.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_order\": {\n    \"order_id\": \"{{testOrderId}}\",\n    \"expected_updated_at\": \"{{expectedUpdatedAt}}\",\n    \"customer_id\": \"{{testCustomerId}}\",\n    \"payment_method_id\": \"{{paymentMethodId}}\",\n    \"notes\": \"Corrección de prueba\",\n    \"change_reason\": \"Corrección autorizada\",\n    \"items\": [\n      {\n        \"order_item_id\": \"{{testOrderItemId}}\",\n        \"offer_id\": \"{{testOfferId}}\",\n        \"quantity\": 3,\n        \"unit_price\": 4,\n        \"status_id\": \"{{nextStatusId}}\",\n        \"notes\": \"Observación corregida\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOrderId\",",
+                  "  \"expectedUpdatedAt\",",
+                  "  \"testCustomerId\",",
+                  "  \"paymentMethodId\",",
+                  "  \"testOrderItemId\",",
+                  "  \"testOfferId\",",
+                  "  \"nextStatusId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"RPC HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Pedido y total\",()=>{pm.expect(r.order_id).to.be.a(\"string\");pm.expect(r.total_amount).to.be.a(\"number\");});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=Array.isArray(r)?r[0]:r;if(row?.order_id)pm.environment.set(\"testOrderId\",row.order_id);if(row?.updated_at)pm.environment.set(\"expectedUpdatedAt\",row.updated_at);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cancelar pedido (eliminación lógica)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/rpc/cancel_order_v2",
+            "description": "Cancela cabecera sin borrar detalles ni historial. Requiere motivo y versión expected_updated_at. Pedido entregado: ADMIN; cobros vigentes impiden cancelarlo.\n\nCapa: RPC. Acceso: ADMIN / OPERATOR. Resultado esperado: 200 • objeto de cabecera con is_active=false; error si no se autoriza.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"p_order_id\": \"{{testOrderId}}\",\n  \"p_reason\": \"Cancelación de pedido de prueba\",\n  \"p_expected_updated_at\": \"{{expectedUpdatedAt}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOrderId\",",
+                  "  \"expectedUpdatedAt\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Cancelado lógicamente\",()=>pm.expect(r.is_active).to.equal(false));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10 · Supabase — pagos y conciliación",
+      "description": "Distingue el método esperado del cobro efectivo. No se crean pagos históricos ficticios.",
+      "item": [
+        {
+          "name": "Resumen de pagos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_payment_summary?select=*&order=order_id",
+            "description": "Vista calculada: total_amount, amount_paid, balance_due, payment_status, paid_at. SIN_VERIFICAR en históricos sin evidencia.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Resumen de un pedido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_payment_summary?select=*&order_id=eq.{{orderId}}",
+            "description": "Saldo y estado de pago del pedido.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cobros del pedido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_payments?select=*,payment_method:catalog_items!order_payments_payment_method_id_fkey(code,name)&order_id=eq.{{orderId}}&order=paid_at.desc",
+            "description": "Incluye pagos y anulaciones con método (EFECTIVO/TRANSFERENCIA).\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cobros vigentes por método",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_payments?select=*,payment_method:catalog_items!order_payments_payment_method_id_fkey(code,name)&payment_method_id=eq.{{paymentMethodId}}&voided_at=is.null&order=paid_at.desc",
+            "description": "Consulta método seleccionado para conciliación; sumar amount de la respuesta, controlar paginación.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"paymentMethodId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Registrar cobro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_payments",
+            "description": "Registra un cobro real; puede ser parcial. No exceder saldo; el trigger valida pedido activo, método válido y registra actor. Seleccionar método efectivo o transferencia en paymentMethodId.\n\nCapa: PostgREST. Acceso: ADMIN / OPERATOR. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{testOrderId}}\",\n  \"payment_method_id\": \"{{paymentMethodId}}\",\n  \"amount\": 1,\n  \"reference\": \"PRUEBA\",\n  \"notes\": \"Cobro de prueba\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOrderId\",",
+                  "  \"paymentMethodId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});",
+                  "if (pm.response.code>=200 && pm.response.code<300) {const row=Array.isArray(r)?r[0]:r;if(row?.payment_id)pm.environment.set(\"testPaymentId\",row.payment_id);}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Anular cobro (solo ADMIN)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_payments?payment_id=eq.{{testPaymentId}}&voided_at=is.null",
+            "description": "La única actualización permitida es anular con motivo. No alterar importe, método ni pedido. Trigger reemplaza voided_at por hora actual y guarda auth.uid().\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"voided_at\": \"{{voidedAt}}\",\n  \"void_reason\": \"Anulación de prueba\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set(\"voidedAt\",new Date().toISOString());",
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testPaymentId\",",
+                  "  \"voidedAt\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}",
+                  "pm.environment.set(\"voidedAt\",new Date().toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11 · Supabase — auditoría real",
+      "description": "Solo lectura. Los triggers crean históricos automáticamente.",
+      "item": [
+        {
+          "name": "Historial de cabecera",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_history?select=*&order_id=eq.{{orderId}}&order=changed_at.desc",
+            "description": "Auditoría JSON previous_data/new_data, operation, changed_at, changed_by.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial de detalle",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_item_history?select=*&order_item_id=eq.{{orderItemId}}&order=changed_at.desc",
+            "description": "Audita cambios por línea, incluido is_active.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderItemId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial de estados",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/order_status_history?select=*&order_id=eq.{{orderId}}&order=changed_at.desc",
+            "description": "Transiciones del estado general.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"orderId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial de ofertas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offer_history?select=*&offer_id=eq.{{offerId}}&order=changed_at.desc",
+            "description": "Versiones previas de oferta, incluyendo nuevos campos de imagen y descripción.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"offerId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Historial de clientes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/customer_history?select=*&customer_id=eq.{{customerId}}&order=changed_at.desc",
+            "description": "Versiones anteriores de cliente, incluyendo is_active.\n\nCapa: PostgREST. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"customerId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Logs del sistema (ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/system_logs?select=*&order=created_at.desc&limit=50",
+            "description": "Lee logs existentes. No todos los cambios generan system_logs; usar históricos para auditar.\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: HTTP 200, JSON."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Array JSON\",()=>pm.expect(r).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "12 · Supabase — Storage privado",
+      "description": "Bucket images existente. Usar JWT y clave publicable. No usar URL pública ni guardar token firmado.",
+      "item": [
+        {
+          "name": "Subir imagen a oferta de prueba",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "{{imageMime}}",
+                "type": "text"
+              },
+              {
+                "key": "x-upsert",
+                "value": "false",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/storage/v1/object/images/{{imagePath}}",
+            "description": "Elegir Body > binary un archivo local JPG/PNG/WEBP. imagePath = offers/<UUID_OFERTA>/cover.jpg; usar extensión y MIME coherentes. x-upsert=false evita sobrescritura accidental.\n\nCapa: Storage. Acceso: ADMIN. Resultado esperado: 200/201 • metadatos del objeto; 400/409 si ya existe.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": null
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"imagePath\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}",
+                  "const path=String(pm.variables.get(\"imagePath\")||\"\");const offer=String(pm.variables.get(\"testOfferId\")||\"\");if(!offer||!path.startsWith(\"offers/\"+offer+\"/\")||!(/\\.(jpg|jpeg|png|webp)$/i.test(path))){console.warn(\"Selecciona testOfferId y una ruta de imagen válida\");pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Subida exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Vincular imagen y descripción a oferta",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}",
+            "description": "Ejecutar después de subir; image_path debe corresponder a la misma oferta. Guardar ruta relativa, no URL.\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image_path\": \"{{imagePath}}\",\n  \"description\": \"Descripción de prueba\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"imagePath\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}",
+                  "if(!pm.variables.get(\"imagePath\").startsWith(\"offers/\"+pm.variables.get(\"testOfferId\")+\"/\")){console.warn(\"imagePath no corresponde a testOfferId\");pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Generar URL firmada de lectura",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/storage/v1/object/sign/images/{{imagePath}}",
+            "description": "Genera URL temporal de lectura de bucket privado. No cambia datos de negocio. No compartir URL ni persistirla en offers.\n\nCapa: Storage. Acceso: Perfil activo • ADMIN / OPERATOR / VIEWER. Resultado esperado: 200 • signedURL (ruta temporal). Ante ruta relativa, anteponer supabaseUrl + /storage/v1 según respuesta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expiresIn\": 300\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"imagePath\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"URL firmada\",()=>pm.expect(r.signedURL).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Desvincular imagen de oferta",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{publishableKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Prefer",
+                "value": "return=representation",
+                "type": "text"
+              }
+            ],
+            "url": "{{supabaseUrl}}/rest/v1/offers?offer_id=eq.{{testOfferId}}",
+            "description": "Limpia referencia image_path; no borra el objeto. Puede conservarse para histórico.\n\nCapa: PostgREST. Acceso: ADMIN. Resultado esperado: 200/201 • array con fila creada/modificada (Prefer: return=representation); [] indica que no hubo actualización visible.\n⚠ Escritura real: entorno de pruebas, allowWrites=true, confirmWriteTarget debe coincidir con el host de destino. Revisar los UUID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"image_path\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"supabaseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"publishableKey\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Escritura exitosa\",()=>pm.expect([200,201]).to.include(pm.response.code));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Fila escrita\",()=>{pm.expect(r).to.be.an(\"array\");pm.expect(r.length).to.equal(1);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13 · Express — ofertas con portada",
+      "description": "Carga y lectura de una portada JPEG con sesión de usuario.",
+      "item": [
+        {
+          "name": "Crear oferta con portada JPEG",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers/with-image",
+            "description": "ADMIN. En Body > form-data, selecciona un archivo local en image (.jpg o .jpeg, máximo 4 MB y 24 MP). Postman genera Content-Type. Define cutoff y delivery en formato ISO. Crea una oferta activa sin desactivar otras. Guarda testOfferId e imagePath en el entorno. Solo pruebas con allowWrites=true y confirmWriteTarget igual a baseUrl.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "product_name",
+                  "value": "Tarta de prueba",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Frutos rojos",
+                  "type": "text"
+                },
+                {
+                  "key": "unit_price",
+                  "value": "4",
+                  "type": "text"
+                },
+                {
+                  "key": "order_cutoff_at",
+                  "value": "{{cutoff}}",
+                  "type": "text"
+                },
+                {
+                  "key": "delivery_at",
+                  "value": "{{delivery}}",
+                  "type": "text"
+                },
+                {
+                  "key": "is_active",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get(\"allowWrites\") !== \"true\" || pm.variables.get(\"confirmWriteTarget\") !== pm.variables.get(\"baseUrl\")) { console.warn(\"Escritura omitida: autoriza explícitamente el host de pruebas.\"); pm.execution.skipRequest(); }",
+                  "const required=[",
+                  "  \"cutoff\",",
+                  "  \"delivery\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Portada vinculada\",()=>{pm.expect(r.data.offer_id).to.be.a(\"string\").and.not.empty;pm.expect(r.data.image_path).to.equal(\"offers/\"+r.data.offer_id+\"/cover.jpg\");pm.expect(r.data.is_active).to.equal(true);pm.expect(r.data.description).to.equal(\"Frutos rojos\");if(pm.response.code===200 && r.success){pm.environment.set(\"testOfferId\",r.data.offer_id);pm.environment.set(\"imagePath\",r.data.image_path);}});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Obtener enlace temporal de portada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/offers/{{testOfferId}}/image",
+            "description": "Perfil activo. Usa testOfferId de la creación anterior. Devuelve data.image_url durante 300 segundos. No compartas ni guardes el enlace. Sin portada devuelve 404."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required=[",
+                  "  \"testOfferId\",",
+                  "  \"accessToken\"",
+                  "];",
+                  "const missing=required.filter(k=>!String(pm.variables.get(k)||\"\").trim());",
+                  "if(missing.length){console.warn(\"Omitido: faltan \"+missing.join(\", \"));pm.execution.skipRequest();}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "const r=pm.response.json();",
+                  "pm.test(\"Respuesta exitosa\",()=>{pm.expect(r.success, r.error?.message).to.equal(true);pm.expect(r).to.have.property(\"data\");});",
+                  "pm.test(\"Portada privada\",()=>{pm.expect(r.data.image_url).to.be.a(\"string\").and.not.empty;pm.expect(r.data.expires_in).to.equal(300);});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    }
+  ]
+}

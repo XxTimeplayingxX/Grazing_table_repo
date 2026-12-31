@@ -13,13 +13,16 @@ interface ScreenSkeletonProps {
 export const ScreenSkeleton: React.FC<ScreenSkeletonProps> = ({ type }) => {
   return (
     <div className="space-y-6 animate-pulse" aria-busy="true" aria-live="polite">
-      {/* Banner de estado con texto exacto requerido */}
+      {type !== 'customers' ? (
+        <span className="sr-only">{type === 'offers' ? 'Cargando ofertas' : type === 'dashboard' ? 'Cargando dashboard' : 'Cargando pedidos'}</span>
+      ) : (
       <div className="flex items-center justify-center gap-2.5 py-3.5 px-4 bg-white border border-[#EAE3D9] rounded-2xl shadow-2xs">
         <Loader2 className="w-4 h-4 text-[#9C4A28] animate-spin" />
         <span className="text-xs font-semibold text-[#524B43] tracking-wide">
           Trayendo datos del servidor
         </span>
       </div>
+      )}
 
       {type === 'orders' && (
         <div className="space-y-4">
@@ -82,38 +85,18 @@ export const ScreenSkeleton: React.FC<ScreenSkeletonProps> = ({ type }) => {
       )}
 
       {type === 'dashboard' && (
-        <div className="space-y-6">
-          {/* Skeleton Oferta activa */}
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-6 sm:p-8 space-y-4 shadow-xs">
-            <div className="h-4 bg-[#F2EDE4] rounded w-28" />
-            <div className="flex flex-col md:flex-row justify-between gap-4">
-              <div className="space-y-2">
-                <div className="h-7 bg-[#F2EDE4] rounded w-64" />
-                <div className="h-8 bg-[#F2EDE4] rounded w-24" />
-              </div>
-              <div className="space-y-2 md:w-64">
-                <div className="h-4 bg-[#FAF8F5] rounded" />
-                <div className="h-4 bg-[#FAF8F5] rounded" />
-              </div>
-            </div>
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {Array.from({ length: 6 }, (_, i) => <div key={i} className="rounded-2xl border border-[#EAE3D9] bg-white p-5 space-y-4">
+              <div className="w-2/3 h-3 bg-[#F2EDE4] rounded" />
+              <div className="w-1/3 h-6 bg-[#F2EDE4] rounded" />
+            </div>)}
           </div>
-
-          {/* Skeleton Tarjetas métricas */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white border-2 border-[#EAE3D9] rounded-2xl p-5 h-28 space-y-2" />
-            <div className="bg-white border-2 border-[#EAE3D9] rounded-2xl p-5 h-28 space-y-2" />
-            <div className="bg-white border-2 border-[#EAE3D9] rounded-2xl p-5 h-28 space-y-2" />
-          </div>
-
-          {/* Skeleton Últimos pedidos */}
-          <div className="bg-white border border-[#EAE3D9] rounded-2xl p-5 space-y-3">
-            <div className="h-4 bg-[#F2EDE4] rounded w-36" />
-            <div className="space-y-2">
-              <div className="h-10 bg-[#FAF8F5] rounded-xl" />
-              <div className="h-10 bg-[#FAF8F5] rounded-xl" />
-              <div className="h-10 bg-[#FAF8F5] rounded-xl" />
-            </div>
-          </div>
+          {[1, 2, 3].map(i => <div key={i} className="bg-white p-5 rounded-2xl border border-[#EAE3D9] space-y-4">
+            <div className="w-1/3 h-5 bg-[#F2EDE4] rounded" />
+            <div className="h-2 bg-[#F2EDE4] rounded" />
+            <div className="w-1/2 h-3 bg-[#F2EDE4] rounded" />
+          </div>)}
         </div>
       )}
 
