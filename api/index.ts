@@ -71,7 +71,7 @@ app.use(['/api', '/rest/v1', '/orders', '/offers', '/customers'], async (req, re
 // 1. GET /api/dashboard - Dashboard con hasta 5 pedidos y métricas de Supabase
 app.get('/api/dashboard', async (req: Request, res: Response) => {
   try {
-    const result = await serverSupabaseClient.getDashboard(req.query as any);
+    const result = await serverSupabaseClient.getDashboard();
     res.json({
       success: true,
       data: result.data,

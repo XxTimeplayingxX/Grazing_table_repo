@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Banknote, ChevronDown, Clock, CreditCard, Eye, Plus, RefreshCw, ShoppingBag, Tag, TrendingUp, Truck, Wallet } from 'lucide-react';
 import { frontendApiClient as api } from '../services/apiClient';
 import { getOrderCustomerName, getOrderProductName, type ActiveTab, type Offer, type Order } from '../types';
-import { DatePicker } from './DateTimePicker';
 import { OfferImages } from './OfferImages';
 import { ScreenSkeleton } from './ScreenSkeleton';
 
@@ -17,7 +16,7 @@ type Operation = {
   quantity: number; status: string; due: string | null;
 };
 type Dashboard = {
-  metrics: { total_orders: number; total_quantity: number; total_sales: number; collected: number;
+  metrics: { total_orders: number; total_details: number; mixed_unallocated: number; total_quantity: number; total_sales: number; collected: number;
     pending: number; unknown: number; preparing: number; by_status: Record<string, number> };
   ranking: { offer_id: string; name: string; units: number; orders: number; sales: number; statuses: Record<string, number> }[];
   distribution: { method: string; amount: number }[];
@@ -27,7 +26,6 @@ type Dashboard = {
 const money = (n: number) => '$' + n.toFixed(2);
 const stamp = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const when = (s?: string | null) => s ? stamp.format(new Date(s)) : 'Sin horario';
-const today = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 const stages = [
   ['PEDIDO', 'En espera', 'bg-[#9C4A28]'], ['PREPARACION', 'En cocina', 'bg-orange-500'],
   ['ENVIADO', 'En ruta', 'bg-yellow-600'], ['ENTREGADO', 'Finalizados', 'bg-emerald-600'],
@@ -57,9 +55,8 @@ function Queue({ title, rows, color, view }: {
 }
 
 export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refreshTrigger }: Props) {
-  const [date, setDate] = useState(today);
   const [reload, setReload] = useState(0);
-  const [snapshot, setSnapshot] = useState<{ date: string; data: Dashboard }>();
+  const [data, setData] = useState<Dashboard>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now);
@@ -72,13 +69,13 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
     let cancelled = false;
     setLoading(true);
     setError('');
-    api.getDashboard({ date }).then(res => {
+    api.getDashboard().then(res => {
       if (!res.success || !res.data) throw new Error('No se pudo cargar el dashboard.');
-      if (!cancelled) { setSnapshot({ date, data: res.data }); setNow(Date.now()); }
+      if (!cancelled) { setData(res.data); setNow(Date.now()); }
     }).catch(e => { if (!cancelled) setError(e.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [date, reload, refreshTrigger]);
+  }, [reload, refreshTrigger]);
 
   async function view(id: string) {
     setDetailError('');
@@ -89,7 +86,6 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
     } catch (e: any) { setDetailError(e.message); }
   }
 
-  const data = snapshot?.date === date ? snapshot.data : undefined;
   const metrics = data?.metrics;
   const queue = [...(data?.operations ?? [])].sort((a, b) =>
     (a.due ? Date.parse(a.due) : Infinity) - (b.due ? Date.parse(b.due) : Infinity));
@@ -112,8 +108,6 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
       <div><h1 className="font-serif font-bold text-3xl">Dashboard</h1>
         <p className="text-xs text-stone-500 mt-1">Pedidos, cobros y avance de las entregas</p></div>
       <div className="flex flex-wrap gap-2 items-center">
-        <div className="w-40"><DatePicker label="Fecha del pedido" value={date} onChange={setDate} /></div>
-        <button className={button} onClick={() => setDate(date ? '' : today())}>{date ? 'Todas las fechas' : 'Hoy'}</button>
         <button className={button} onClick={() => setReload(n => n + 1)}><RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Actualizar</button>
         <button className="inline-flex items-center gap-2 rounded-xl text-xs font-semibold bg-[#9C4A28] text-white px-4 py-2.5 cursor-pointer hover:bg-[#853E20]" onClick={onOpenNewOrder}><Plus size={15} />Nuevo pedido</button>
       </div>
@@ -124,11 +118,11 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
       <section>
         <div className="flex flex-wrap gap-2 justify-between text-xs mb-3">
           <h2 className="text-[#9C4A28] uppercase font-semibold tracking-wide">Resumen operativo</h2>
-          <span className="text-stone-500">{date ? 'Pedidos creados el ' + date.split('-').reverse().join('/') : 'Todas las fechas'} · Cobros acumulados de esos pedidos</span>
+          <span className="text-stone-500">Solo productos de ofertas activas · Todas las fechas</span>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
           {[
-            { name: 'Pedidos', value: metrics.total_orders, icon: ShoppingBag },
+            { name: 'Pedidos', value: metrics.total_orders, icon: ShoppingBag, note: metrics.total_details + (metrics.total_details === 1 ? ' detalle' : ' detalles') },
             { name: 'Unidades vendidas', value: metrics.total_quantity, icon: Truck, note: metrics.preparing + ' por preparar o en cocina' },
             { name: 'Ventas registradas', value: money(metrics.total_sales), icon: TrendingUp },
             { name: 'Dinero cobrado', value: money(metrics.collected), icon: Wallet, color: 'text-emerald-700' },
@@ -142,6 +136,9 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
             </div>
           </div>)}
         </div>
+        {metrics.mixed_unallocated > 0 && <p className="text-xs text-amber-800 mt-2">
+          Hay {money(metrics.mixed_unallocated)} sin distribuir en pedidos con ofertas activas e inactivas. Se excluyen del cobro hasta su asignación.
+        </p>}
         {!!metrics.unknown && <p className="text-xs text-amber-800 mt-2">{metrics.unknown} pedidos con cobros históricos sin verificar.</p>}
       </section>
       <section className="space-y-3">
@@ -149,7 +146,7 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
           <h2 className={heading}>Avance por oferta</h2>
           <button onClick={() => onNavigate('ofertas')} className="flex gap-2 items-center text-xs text-[#9C4A28] font-semibold cursor-pointer">{active.length} ofertas activas <ArrowRight size={14} /></button>
         </div>
-        {!ranking.length && <p className="text-sm text-stone-500">No hay ofertas activas ni ventas para esta fecha.</p>}
+        {!ranking.length && <p className="text-sm text-stone-500">No hay ofertas activas.</p>}
         <div className="grid gap-3">
           {ranking.map(p => {
             const offer = catalog.get(p.offer_id);
@@ -222,7 +219,7 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
         </section>
       <section className="space-y-3">
         <h2 className={heading}>Entregas en vivo</h2>
-        <p className="text-xs text-stone-500">Todos los pedidos abiertos · Hora de Ecuador</p>
+        <p className="text-xs text-stone-500">Productos de ofertas activas · Hora de Ecuador</p>
         {detailError && <p role="alert" className="text-red-700 text-xs">{detailError}</p>}
         <div className="grid md:grid-cols-3 gap-3">
           <Queue title="En camino" color="text-blue-700" rows={queue.filter(l => l.status === 'ENVIADO')} view={view} />
@@ -234,8 +231,8 @@ export function DashboardView({ onNavigate, onOpenNewOrder, onSelectOrder, refre
         <div className="flex justify-between items-center mb-3"><h2 className={heading}>Últimos pedidos</h2>
           <button className="text-xs cursor-pointer text-[#9C4A28]" onClick={() => onNavigate('pedidos')}>Ver pedidos →</button>
         </div>
-        {!data.latest_orders.length && <p className="text-sm text-stone-500">No hay pedidos en el período seleccionado.</p>}
-        {data.latest_orders.map(order => <button key={order.order_id} onClick={() => onSelectOrder(order)}
+        {!data.latest_orders.length && <p className="text-sm text-stone-500">No hay pedidos con ofertas activas.</p>}
+        {data.latest_orders.map(order => <button key={order.order_id} onClick={() => view(order.order_id)}
           className="w-full border-t border-[#F2EDE4] py-3 flex gap-3 items-center text-left text-xs cursor-pointer hover:bg-[#FAF8F5]">
           <span className="flex-1"><strong>{getOrderCustomerName(order)}</strong><span className="block text-stone-500">{getOrderProductName(order)}</span></span>
           {order.quantity} uds. <strong>{money(Number(order.total_amount))}</strong><Eye size={15} />

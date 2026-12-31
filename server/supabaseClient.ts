@@ -972,27 +972,73 @@ export class ServerSupabaseClient {
     };
   }
 
-  public async getDashboard(params?: { date?: string }) {
+  private async dashboardReceipts(orders: { order_id: string; mixed: boolean; order_items: { order_item_id: string }[] }[]) {
+    const client = this.client!;
+    const result = new Map<string, { paid: number; unallocated: number; methods: Record<string, number> }>();
+    for (let offset = 0; offset < orders.length; offset += 100) {
+      const scope = new Map(orders.slice(offset, offset + 100).map(o => [
+        o.order_id, o.mixed ? new Set(o.order_items.map(line => line.order_item_id)) : null,
+      ]));
+      const payments = await readAll((from, to) => client.from('order_payments')
+        .select(`payment_id,order_id,amount,payment_method:catalog_items!payment_method_id(code),
+          allocations:order_payment_allocations(order_item_id,amount)`, { count: 'exact' })
+        .in('order_id', [...scope.keys()]).is('voided_at', null).order('payment_id').range(from, to)
+        .overrideTypes<{ order_id: string; amount: number; payment_method: { code: string };
+          allocations: { order_item_id: string; amount: number }[] }[], { merge: false }>());
+      for (const payment of payments.data) {
+        const ids = scope.get(payment.order_id);
+        if (ids === undefined) continue;
+        const receipt = result.get(payment.order_id) ?? { paid: 0, unallocated: 0, methods: {} };
+        const method = payment.payment_method?.code ?? 'OTRO';
+        const amount = Math.round(payment.amount * 100);
+        let included = amount;
+        if (ids) {
+          included = 0;
+          let allocated = 0;
+          for (const allocation of payment.allocations) {
+            const value = Math.round(allocation.amount * 100);
+            allocated += value;
+            if (ids.has(allocation.order_item_id)) included += value;
+          }
+          receipt.unallocated += Math.max(0, amount - allocated);
+        }
+        receipt.paid += included;
+        receipt.methods[method] = (receipt.methods[method] ?? 0) + included;
+        result.set(payment.order_id, receipt);
+      }
+    }
+    return result;
+  }
+
+  public async getDashboard() {
     const client = this.client;
     if (!client || !this.hasServerSecret()) throw new Error('Supabase no está disponible.');
-    const date = params?.date?.trim();
-    const start = date ? Date.parse(date + 'T00:00:00-05:00') : 0;
-    if (date && !Number.isFinite(start)) throw new Error('Fecha inválida.');
-    const [offers, orders, payments] = await Promise.all([
+    const [offers, orders] = await Promise.all([
       this.getOffers({ is_active: true }),
-      this.getOrders(),
-      readAll((from, to) => client.from('order_payments')
-        .select('payment_id,order_id,amount,payment_method:catalog_items!payment_method_id(code,name)', { count: 'exact' })
-        .is('voided_at', null).order('payment_id').range(from, to)),
+      this.getOrders({ active_offer_only: true }),
     ]);
-    const selected = orders.data.filter(o => !date ||
-      (Date.parse(o.created_at) >= start && Date.parse(o.created_at) < start + 86400000));
-    const ids = new Set(selected.map(o => o.order_id));
+    const active = new Set(offers.data.map(offer => offer.offer_id));
+    const selected = orders.data.flatMap(order => {
+      const all = order.order_items ?? [];
+      const lines = all.filter(line => line.offers?.is_active && active.has(line.offer_id));
+      if (!lines.length) return [];
+      return [{
+        ...order, mixed: lines.length !== all.length, order_items: lines,
+        quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
+        total_amount: lines.reduce((sum, line) => sum + Math.round(line.subtotal * 100), 0) / 100,
+      }];
+    });
+
+    // En pedidos mixtos solo se atribuye a la oferta lo asignado a sus líneas.
+    const receipts = await this.dashboardReceipts(selected);
     const distribution: Record<string, number> = { EFECTIVO: 0, TRANSFERENCIA: 0 };
-    for (const payment of payments.data) {
-      if (!ids.has(payment.order_id)) continue;
-      const code = (payment.payment_method as unknown as { code: string })?.code ?? 'OTRO';
-      distribution[code] = (distribution[code] ?? 0) + Math.round(Number(payment.amount) * 100);
+    let mixedUnallocated = 0;
+    for (const order of selected) {
+      const amounts = receipts.get(order.order_id);
+      for (const [method, amount] of Object.entries(amounts?.methods ?? {})) {
+        distribution[method] = (distribution[method] ?? 0) + amount;
+      }
+      mixedUnallocated += amounts?.unallocated ?? 0;
     }
     const emptyCounts: Record<string, number> = { PEDIDO: 0, PREPARACION: 0, ENVIADO: 0, ENTREGADO: 0 };
     const statuses = { ...emptyCounts };
@@ -1000,13 +1046,15 @@ export class ServerSupabaseClient {
       orders: Set<string>; statuses: Record<string, number> }>();
     let sales = 0, collected = 0, pending = 0, unknown = 0, units = 0, preparing = 0;
     for (const order of selected) {
-      statuses[(order.status?.code ?? 'PEDIDO') as keyof typeof statuses]++;
-      sales += Math.round(Number(order.total_amount) * 100);
-      const summary = order.payment_summary;
-      if (!summary || summary.payment_status === 'SIN_VERIFICAR') unknown++;
-      collected += Math.round(Number(summary?.amount_paid ?? 0) * 100);
-      pending += Math.round(Number(summary?.balance_due ?? 0) * 100);
-      for (const line of order.order_items ?? []) {
+      const stage = Object.keys(emptyCounts).find(code => order.order_items.some(line => line.status.code === code));
+      if (stage) statuses[stage]++;
+      const subtotal = Math.round(order.total_amount * 100);
+      const paid = receipts.get(order.order_id)?.paid ?? 0;
+      sales += subtotal;
+      collected += paid;
+      pending += Math.max(0, subtotal - paid);
+      if (order.payment_summary?.payment_status === 'SIN_VERIFICAR') unknown++;
+      for (const line of order.order_items) {
         const status = line.status.code;
         units += line.quantity;
         if (status === 'PEDIDO' || status === 'PREPARACION') preparing += line.quantity;
@@ -1019,7 +1067,7 @@ export class ServerSupabaseClient {
         ranking.set(line.offer_id, product);
       }
     }
-    const operations = orders.data.flatMap(order => (order.order_items ?? [])
+    const operations = selected.flatMap(order => order.order_items
       .filter(line => line.status.code !== 'ENTREGADO')
       .map(line => ({ order_id: order.order_id, code: order.order_code,
         customer: [order.customers?.customer_name, order.customers?.customer_last_name].filter(Boolean).join(' '),
@@ -1028,7 +1076,8 @@ export class ServerSupabaseClient {
     return {
       data: {
         active_offer: offers.data[0] ?? null, active_offers: offers.data,
-        metrics: { total_orders: selected.length, total_quantity: units, preparing,
+        metrics: { total_orders: selected.length, total_details: selected.reduce((sum, o) => sum + o.order_items.length, 0),
+          total_quantity: units, preparing, mixed_unallocated: mixedUnallocated / 100,
           total_sales: sales / 100, collected: collected / 100, pending: pending / 100, unknown, by_status: statuses },
         ranking: [...ranking.values()].map(p => ({ ...p, sales: p.sales / 100, orders: p.orders.size }))
           .sort((a, b) => b.units - a.units || b.sales - a.sales),

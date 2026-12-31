@@ -63,13 +63,8 @@ export const frontendApiClient = {
   /**
    * GET /api/dashboard
    */
-  async getDashboard(params?: { date?: string; offer_id?: string }): Promise<ApiResponse> {
-    const query = new URLSearchParams();
-    if (params?.date) query.set('date', params.date);
-    if (params?.offer_id) query.set('offer_id', params.offer_id);
-
-    const queryString = query.toString() ? `?${query.toString()}` : '';
-    const res = await apiFetch(`/api/dashboard${queryString}`, {
+  async getDashboard(): Promise<ApiResponse> {
+    const res = await apiFetch('/api/dashboard', {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
