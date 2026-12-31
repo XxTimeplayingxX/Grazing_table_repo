@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { createPortal } from 'react-dom';
+import { OfferImagePicker, OfferImages } from './OfferImages';
+import { DatePicker, TimePicker } from './DateTimePicker';
 import React, { useState, useEffect } from 'react';
 import { Offer, EditOfferFormData } from '../types';
 import { X, RefreshCw, AlertCircle, Edit3, Clock, Calendar, DollarSign, UtensilsCrossed } from 'lucide-react';
@@ -11,7 +14,7 @@ interface EditOfferModalProps {
   offer: Offer | null;
   open: boolean;
   onClose: () => void;
-  onSave: (offerId: string, data: EditOfferFormData) => Promise<boolean>;
+  onSave: (offerId: string, data: EditOfferFormData, image: File | null) => Promise<boolean>;
 }
 
 /**
@@ -50,6 +53,7 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const [description, setDescription] = useState('');
   const [productName, setProductName] = useState('');
   const [unitPrice, setUnitPrice] = useState<number | string>(4.00);
   const [cutoffDate, setCutoffDate] = useState('');
@@ -57,11 +61,17 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
   const [deliveryDate, setDeliveryDate] = useState('');
   const [deliveryTime, setDeliveryTime] = useState('12:00');
 
+  const [image, setImage] = useState<File | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [imageError, setImageError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open && offer) {
+      setImage(null);
+      setImageError('');
+      setDescription(offer.description ?? '');
       setProductName(offer.product_name || '');
       setUnitPrice(offer.unit_price ?? 4.00);
 
@@ -78,21 +88,39 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
     }
   }, [open, offer]);
 
-  // Manejo de la tecla Escape para cerrar
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    const root = document.getElementById('root');
+    const inert = root?.inert ?? false;
+    const previous = document.activeElement;
+    const { overflow, paddingRight } = document.body.style;
+    const gutter = window.innerWidth - document.documentElement.clientWidth;
+    if (gutter > 0) document.body.style.paddingRight = `${gutter + parseFloat(getComputedStyle(document.body).paddingRight)}px`;
+    document.body.style.overflow = 'hidden';
+    if (root) root.inert = true;
+    return () => {
+      document.body.style.overflow = overflow;
+      document.body.style.paddingRight = paddingRight;
+      if (root) root.inert = inert;
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    };
+  }, [open]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open && !saving) {
+      if (e.key === 'Escape' && !e.defaultPrevented && open && !saving && !checking) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, saving, onClose]);
+  }, [open, saving, checking, onClose]);
 
   if (!open || !offer) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || checking || imageError) return;
     if (!productName.trim()) {
       setError('El nombre del producto es obligatorio.');
       return;
@@ -123,12 +151,13 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
       // Excluye explícitamente: offer_id, created_at, created_by
       const payload: EditOfferFormData = {
         product_name: productName.trim(),
+        description: description.trim(),
         unit_price: priceNum,
         order_cutoff_at,
         delivery_at,
       };
 
-      const success = await onSave(offer.offer_id, payload);
+      const success = await onSave(offer.offer_id, payload, image);
       if (success) {
         onClose();
       }
@@ -139,15 +168,16 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200"
+      role="dialog" aria-modal="true" aria-label="Editar oferta"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs overflow-hidden overscroll-none animate-in fade-in duration-200"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
+        if (e.target === e.currentTarget && !saving && !checking) onClose();
       }}
     >
       <div
-        className="bg-[#FAF8F5] border border-[#EAE3D9] rounded-2xl w-full max-w-lg shadow-2xl my-auto overflow-hidden animate-in zoom-in-95 duration-150"
+        className="bg-[#FAF8F5] border border-[#EAE3D9] rounded-2xl w-full max-w-xl max-h-full flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera del modal */}
@@ -174,7 +204,7 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            disabled={saving}
+            disabled={saving || checking}
             className="p-1.5 text-[#7A7269] hover:text-[#231F1C] hover:bg-[#F2EDE4] rounded-lg cursor-pointer transition-colors disabled:opacity-50"
             title="Cerrar modal"
           >
@@ -183,7 +213,8 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
         </div>
 
         {/* Formulario */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+          <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:px-6 space-y-3">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -208,6 +239,12 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
               />
             </div>
           </div>
+
+          <label className="block text-xs font-medium text-[#524B43]">
+            Descripción (opcional)
+            <input type="text" value={description} onChange={e => setDescription(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-sm focus:outline-[#9C4A28]" />
+          </label>
 
           {/* 2. Precio unitario */}
           <div>
@@ -238,23 +275,11 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Fecha</label>
-                <input
-                  type="date"
-                  required
-                  value={cutoffDate}
-                  onChange={(e) => setCutoffDate(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <DatePicker required label="Fecha de cierre" value={cutoffDate} onChange={setCutoffDate} />
               </div>
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Hora (Ecuador)</label>
-                <input
-                  type="time"
-                  required
-                  value={cutoffTime}
-                  onChange={(e) => setCutoffTime(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <TimePicker label="Hora de cierre" value={cutoffTime} onChange={setCutoffTime} />
               </div>
             </div>
           </div>
@@ -268,46 +293,38 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Fecha</label>
-                <input
-                  type="date"
-                  required
-                  value={deliveryDate}
-                  onChange={(e) => setDeliveryDate(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <DatePicker required label="Fecha de entrega" value={deliveryDate} onChange={setDeliveryDate} />
               </div>
               <div>
                 <label className="block text-[11px] text-[#7A7269] mb-1">Hora (Ecuador)</label>
-                <input
-                  type="time"
-                  required
-                  value={deliveryTime}
-                  onChange={(e) => setDeliveryTime(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg font-mono text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
+                <TimePicker label="Hora de entrega" value={deliveryTime} onChange={setDeliveryTime} />
               </div>
             </div>
           </div>
 
-          {/* Información no editable */}
-          <div className="px-3 py-2 bg-[#FAF8F5] border border-[#EAE3D9] rounded-xl flex items-center justify-between text-[11px] text-[#7A7269]">
-            <span>ID: <code className="font-mono text-[#524B43]">{offer.offer_id.slice(0, 8)}...</code></span>
-            <span>No editable: ID / Creador</span>
-          </div>
+          {offer.image_path && !image && (
+            <div className="flex items-center gap-3 text-xs text-[#74685F]">
+              <OfferImages key={offer.image_path} offer={offer} thumbnail />
+              <span>Portada actual. Selecciona otra imagen para reemplazarla.</span>
+            </div>
+          )}
+          <OfferImagePicker file={image} onChange={setImage} disabled={saving || checking}
+            checking={checking} onChecking={setChecking} error={imageError} setError={setImageError} />
 
+          </div>
           {/* Botones de acción */}
-          <div className="pt-2 flex items-center justify-end gap-2.5">
+          <div className="shrink-0 border-t border-[#EAE3D9] bg-white px-4 py-3 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              disabled={saving}
+              disabled={saving || checking}
               className="px-4 py-2 text-xs font-medium text-[#524B43] bg-white border border-[#DDD5C7] rounded-xl hover:bg-[#F2EDE4] transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || checking || !!imageError}
               className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-[#9C4A28] hover:bg-[#853E20] rounded-xl transition-colors cursor-pointer shadow-xs disabled:opacity-50"
             >
               {saving ? (
@@ -322,6 +339,6 @@ export const EditOfferModal: React.FC<EditOfferModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>, document.body
   );
 };

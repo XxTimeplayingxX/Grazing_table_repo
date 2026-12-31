@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { ORDER_STATUS_IDS } from '../types';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabaseBrowserClient } from './supabaseBrowserClient';
 
@@ -39,6 +40,8 @@ export interface OrderUpdatePayload {
 
 export interface OrderRealtimeCallbacks {
   onOrderInserted?: (payload: OrderInsertPayload, message: string) => void;
+  onDelivered?: (orderId: string) => void;
+  onDashboardChanged?: () => void;
   onOrderUpdated?: (payload: OrderUpdatePayload) => void;
 }
 
@@ -55,6 +58,7 @@ export function subscribeToOrdersRealtime(callbacks: OrderRealtimeCallbacks): ()
   const supabase = getSupabaseBrowserClient();
   let channel: RealtimeChannel | null = null;
   let isCleanedUp = false;
+  const pending = new Set<string>();
 
   async function initAuthenticatedRealtime() {
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
@@ -71,18 +75,19 @@ export function subscribeToOrdersRealtime(callbacks: OrderRealtimeCallbacks): ()
 
     if (isCleanedUp) return;
 
-    // Garantizar que no existan dos channels simultáneos para orders
-    const existingChannels = supabase.getChannels();
-    for (const ch of existingChannels) {
-      if (ch.topic.includes('orders')) {
-        supabase.removeChannel(ch);
-      }
+    // Realtime no siempre incluye el estado anterior. Solo avisar al pasar de abierto a entregado.
+    for (let offset = 0; !isCleanedUp; offset += 500) {
+      const { data: rows, error } = await supabase.from('orders').select('order_id')
+        .eq('is_active', true).neq('status_id', ORDER_STATUS_IDS.ENTREGADO)
+        .order('order_id').range(offset, offset + 499);
+      if (error || !rows) break;
+      rows.forEach(row => pending.add(row.order_id));
+      if (rows.length < 500) break;
     }
-
-    console.log('[Realtime] Subscribing to orders for:', session.user.email);
+    if (isCleanedUp) return;
 
     channel = supabase
-      .channel('orders-realtime')
+      .channel('orders-realtime-' + Date.now())
       .on(
         'postgres_changes',
         {
@@ -91,13 +96,14 @@ export function subscribeToOrdersRealtime(callbacks: OrderRealtimeCallbacks): ()
           table: 'orders',
         },
         (payload: any) => {
-          console.log('[Realtime] INSERT received:', payload.new?.order_id);
+          if (isCleanedUp) return;
 
           const orderId = payload?.new?.order_id;
           if (orderId && processedInsertIds.has(orderId)) {
             return;
           }
           if (orderId) {
+            if (payload.new.status_id !== ORDER_STATUS_IDS.ENTREGADO) pending.add(orderId);
             processedInsertIds.add(orderId);
             if (processedInsertIds.size > 200) {
               const first = processedInsertIds.values().next().value;
@@ -107,9 +113,9 @@ export function subscribeToOrdersRealtime(callbacks: OrderRealtimeCallbacks): ()
 
           const quantity = payload?.new?.quantity;
           let toastMessage = 'Nuevo pedido recibido';
-          if (quantity !== undefined && quantity !== null) {
+          if (Number(quantity) > 0) {
             const qtyNum = Number(quantity);
-            const dishLabel = qtyNum === 1 ? 'plato' : 'platos';
+            const dishLabel = qtyNum === 1 ? 'unidad' : 'unidades';
             toastMessage = `Nuevo pedido recibido · ${qtyNum} ${dishLabel}`;
           }
 
@@ -130,7 +136,12 @@ export function subscribeToOrdersRealtime(callbacks: OrderRealtimeCallbacks): ()
           table: 'orders',
         },
         (payload: any) => {
-          console.log('[Realtime] UPDATE received:', payload.new?.order_id);
+          const id = payload.new?.order_id;
+          if (isCleanedUp || !id) return;
+          if (payload.new.is_active === false) pending.delete(id);
+          else if (payload.new.status_id === ORDER_STATUS_IDS.ENTREGADO) {
+            if (pending.delete(id)) callbacks.onDelivered?.(id);
+          } else if (payload.new.status_id) pending.add(id);
           if (callbacks.onOrderUpdated) {
             try {
               callbacks.onOrderUpdated(payload as OrderUpdatePayload);
@@ -140,6 +151,10 @@ export function subscribeToOrdersRealtime(callbacks: OrderRealtimeCallbacks): ()
           }
         }
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_payments' },
+        () => callbacks.onDashboardChanged?.())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'offers' },
+        () => callbacks.onDashboardChanged?.())
       .subscribe((status, error) => {
         console.log('[Realtime] status:', status);
         if (error) {

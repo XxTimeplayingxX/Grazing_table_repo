@@ -5,7 +5,25 @@
 
 import { Order, OrderStatus, Offer, Customer, CatalogItem } from '../types';
 
+import { readApiResponse, readCustomerResponse } from './readApiResponse';
 import { getSupabaseBrowserClient } from './supabaseBrowserClient';
+
+function offerBody(offerData: object, image?: File | null) {
+  let body: FormData | string;
+  const headers = new Headers({ Accept: 'application/json' });
+  if (image) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(offerData)) {
+      if (value !== undefined) form.append(key, String(value));
+    }
+    form.append('image', image);
+    body = form;
+  } else {
+    headers.set('Content-Type', 'application/json');
+    body = JSON.stringify(offerData);
+  }
+  return { headers, body };
+}
 
 async function apiFetch(path: string, options: RequestInit) {
   const headers = new Headers(options.headers);
@@ -13,7 +31,9 @@ async function apiFetch(path: string, options: RequestInit) {
     const { data: { session } } = await getSupabaseBrowserClient().auth.getSession();
     if (session) headers.set('Authorization', 'Bearer ' + session.access_token);
   }
-  return fetch(path, { ...options, headers });
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401 && path.startsWith('/api/orders/')) throw new Error('No se pudo validar la sesión. Vuelve a iniciar sesión si el problema continúa.');
+  return response;
 }
 
 export const ENABLE_MOCKS = false;
@@ -26,8 +46,8 @@ export interface ApiResponse<T = any> {
 
 /**
  * Cliente API del Frontend para KM con fuente de datos en Supabase.
- * Todas las llamadas se realizan exclusivamente a las rutas relativas `/api/*`
- * provistas por el servidor Node de la aplicación, protegiendo credenciales secretas.
+ * Las operaciones de pedidos v2 y cobros usan la sesión del operador en Supabase.
+ * Las demás llamadas se realizan mediante el servidor de la aplicación.
  */
 export const frontendApiClient = {
   /**
@@ -37,23 +57,18 @@ export const frontendApiClient = {
     const res = await apiFetch('/api/health', {
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
    * GET /api/dashboard
    */
-  async getDashboard(params?: { date?: string; offer_id?: string }): Promise<ApiResponse> {
-    const query = new URLSearchParams();
-    if (params?.date) query.set('date', params.date);
-    if (params?.offer_id) query.set('offer_id', params.offer_id);
-
-    const queryString = query.toString() ? `?${query.toString()}` : '';
-    const res = await apiFetch(`/api/dashboard${queryString}`, {
+  async getDashboard(): Promise<ApiResponse> {
+    const res = await apiFetch('/api/dashboard', {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -78,7 +93,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -89,32 +104,48 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
-  /**
-   * POST /api/orders - Creación de pedido en Supabase
-   */
-  async createOrder(orderPayload: {
-    offer_id: string;
-    customer_id: string;
-    quantity: number;
-    unit_price: number;
-    total_amount: number;
-    payment_method_id: string;
-    status_id: string;
-    notes: string;
-    marketing_opt_in?: boolean;
-  }): Promise<ApiResponse<Order>> {
-    const res = await apiFetch('/api/orders', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify(orderPayload),
+  async revisePayment(orderId: string, paymentId: string,
+    change: { itemId: string; methodId: string; amount: number } | null) {
+    const { data, error } = await getSupabaseBrowserClient().rpc('revise_order_payment', {
+      p_order_id: orderId, p_payment_id: paymentId, p_action: change ? 'replace' : 'void',
+      p_order_item_id: change?.itemId ?? null, p_payment_method_id: change?.methodId ?? null,
+      p_amount: change?.amount ?? null,
     });
-    return res.json();
+    if (error || !data) throw new Error(error?.message || 'No se pudo confirmar el cambio del cobro.');
+    return data;
+  },
+
+  async recordItemPayment(orderId: string, itemId: string, methodId: string, amount: number) {
+    const { data, error } = await getSupabaseBrowserClient().rpc('record_order_item_payment', {
+      p_order_id: orderId,
+      p_order_item_id: itemId,
+      p_payment_method_id: methodId,
+      p_amount: amount,
+    });
+    if (error || !data) throw new Error(error?.message || 'No se pudo confirmar el cobro. Actualiza antes de reintentar.');
+    return data;
+  },
+
+  // La RPC necesita el JWT del operador para aplicar permisos y auditoría.
+  async createOrder(p_order: {
+    customer_id: string;
+    payment_method_id: string;
+    notes: string | null;
+    marketing_opt_in?: boolean;
+    order_id?: string;
+    expected_updated_at?: string;
+    change_reason?: string;
+    items: Array<{
+      offer_id: string; quantity: number; unit_price: number; discount_reason?: string | null;
+      order_item_id?: string; status_id?: string; notes?: string | null; delivery_at?: string | null;
+    }>;
+  }) {
+    const { data, error } = await getSupabaseBrowserClient().rpc('save_order_v2', { p_order });
+    if (error || !data?.order_id) throw new Error(error?.message || 'No se pudo confirmar el pedido.');
+    return { success: true, data, error };
   },
 
   /**
@@ -147,7 +178,7 @@ export const frontendApiClient = {
         changed_by: changedBy || 'INTERNAL_APP',
       }),
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -159,7 +190,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -170,7 +201,7 @@ export const frontendApiClient = {
       cache: 'no-store',
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -184,7 +215,7 @@ export const frontendApiClient = {
     const res = await apiFetch(`/api/offers${queryString}`, {
       headers: { 'Accept': 'application/json' },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -193,20 +224,24 @@ export const frontendApiClient = {
   async createOffer(offerData: {
     offer_code?: string;
     product_name: string;
+    description?: string;
     unit_price: number;
     order_cutoff_at: string;
     delivery_at: string;
     is_active?: boolean;
-  }): Promise<ApiResponse<Offer>> {
-    const res = await apiFetch('/api/offers', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify(offerData),
-    });
-    return res.json();
+  }, image?: File | null): Promise<ApiResponse<Offer>> {
+    const { headers, body } = offerBody(offerData, image);
+    const res = await apiFetch(image ? '/api/offers/with-image' : '/api/offers', { method: 'POST', headers, body });
+    const result = await readApiResponse<Offer>(res);
+    if (!result.data?.offer_id || (image && !result.data.image_path)) {
+      throw new Error('No se pudo confirmar la oferta y su portada. Revisa el catálogo antes de reintentar.');
+    }
+    return result;
+  },
+
+  async getOfferImage(offerId: string) {
+    const res = await apiFetch(`/api/offers/${encodeURIComponent(offerId)}/image`, { cache: 'no-store' });
+    return readApiResponse<{ image_url: string; expires_in: number }>(res);
   },
 
   /**
@@ -217,21 +252,22 @@ export const frontendApiClient = {
     offerId: string,
     data: {
       product_name?: string;
+      description?: string;
       unit_price?: number;
       order_cutoff_at?: string;
       delivery_at?: string;
       is_active?: boolean;
-    }
+    },
+    image?: File | null
   ): Promise<ApiResponse<Offer>> {
     const res = await apiFetch(`/api/offers/${encodeURIComponent(offerId)}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: JSON.stringify(data),
+      method: 'PATCH', ...offerBody(data, image),
     });
-    return res.json();
+    const result = await readApiResponse<Offer>(res);
+    if (result.data?.offer_id !== offerId || (image && !result.data.image_path)) {
+      throw new Error('No se pudo confirmar la actualización de la oferta.');
+    }
+    return result;
   },
 
   /**
@@ -246,7 +282,7 @@ export const frontendApiClient = {
       },
       body: JSON.stringify({ is_active: false }),
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -260,20 +296,20 @@ export const frontendApiClient = {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
    * GET /api/customers
    */
   async getCustomers(): Promise<ApiResponse<Customer[]>> {
-    const res = await apiFetch('/api/customers', {
+    const res = await apiFetch('/api/customers?include_inactive=true', {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -288,7 +324,7 @@ export const frontendApiClient = {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 
   /**
@@ -303,7 +339,7 @@ export const frontendApiClient = {
       },
       body: JSON.stringify(customerData),
     });
-    return res.json();
+    return readCustomerResponse(res);
   },
 
   /**
@@ -318,7 +354,11 @@ export const frontendApiClient = {
       },
       body: JSON.stringify(data),
     });
-    return res.json();
+    const result = await readCustomerResponse(res, customerId);
+    if (data.is_active !== undefined && result.data.is_active !== data.is_active) {
+      throw new Error('El servidor no confirmó el cambio de estado del cliente.');
+    }
+    return result;
   },
 
   /**
@@ -326,6 +366,10 @@ export const frontendApiClient = {
    */
   async deactivateCustomer(customerId: string): Promise<ApiResponse<Customer>> {
     return this.updateCustomer(customerId, { is_active: false });
+  },
+
+  async reactivateCustomer(customerId: string): Promise<ApiResponse<Customer>> {
+    return this.updateCustomer(customerId, { is_active: true });
   },
 
   /**
@@ -340,6 +384,6 @@ export const frontendApiClient = {
         'Accept': 'application/json',
       },
     });
-    return res.json();
+    return readApiResponse(res);
   },
 };

@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Dropdown } from './Picker';
+import { useToast } from './Toast';
+import { Pagination, usePagination } from './Pagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Customer, CustomerFormData } from '../types';
 import { frontendApiClient } from '../services/apiClient';
@@ -22,8 +25,34 @@ import {
   ChevronUp,
   Edit2,
   UserX,
-  CheckCircle2,
+  UserCheck,
 } from 'lucide-react';
+
+// Una sola transición sobre las celdas, incluidas las columnas fijas.
+// El tiempo crece con la raíz de la distancia para acelerar hacia la derecha.
+async function revealActiveRow(row: HTMLElement) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !row.animate) return;
+  if (!(row instanceof HTMLTableRowElement)) {
+    const animation = row.animate([{ backgroundSize: '100% 100%' }, { backgroundSize: '0% 100%' }],
+      { duration: 850, easing: 'ease-in', fill: 'forwards' });
+    await animation.finished.catch(() => {});
+    animation.cancel();
+    return;
+  }
+  const widths = Array.from(row.cells, cell => cell.offsetWidth);
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  if (!total) return;
+  let x = 0;
+  const animations = Array.from(row.cells, (cell, i) => {
+    const delay = 850 * Math.sqrt(x / total);
+    x += widths[i];
+    const duration = 850 * Math.sqrt(x / total) - delay;
+    return cell.animate([{ backgroundSize: '100% 100%' }, { backgroundSize: '0% 100%' }],
+      { delay, duration, fill: 'forwards' });
+  });
+  await Promise.allSettled(animations.map(a => a.finished));
+  animations.forEach(a => a.cancel());
+}
 
 export const CustomersView: React.FC = () => {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -46,25 +75,17 @@ export const CustomersView: React.FC = () => {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   // Filtros:
-  // 1. sector, 2. block, 3. house, 4. customer_phone_normalized, 5. customer_name, 6. customer_last_name
+  const [filterStatus, setFilterStatus] = useState('active');
   const [filterSector, setFilterSector] = useState('');
   const [filterBlock, setFilterBlock] = useState('');
   const [filterHouse, setFilterHouse] = useState('');
-  const [filterPhoneNormalized, setFilterPhoneNormalized] = useState('');
   const [filterName, setFilterName] = useState('');
   const [filterLastName, setFilterLastName] = useState('');
 
-  // Feedback Toast tras acciones
-  const [feedbackToast, setFeedbackToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const showToast = useToast();
 
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setFeedbackToast({ message, type });
-    setTimeout(() => {
-      setFeedbackToast((curr) => (curr?.message === message ? null : curr));
-    }, 4000);
-  };
+  const [reactivatingId, setReactivatingId] = useState<string | null>(null);
 
-  // Cargar clientes de Supabase vía API proxy (solo is_active = true)
   const fetchCustomers = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -72,6 +93,7 @@ export const CustomersView: React.FC = () => {
       const res = await frontendApiClient.getCustomers();
       if (res && res.success && Array.isArray(res.data)) {
         setCustomers(res.data);
+        return res.data;
       } else {
         const msg = res?.error?.message || 'Error al obtener los clientes desde Supabase.';
         setError(msg);
@@ -89,9 +111,10 @@ export const CustomersView: React.FC = () => {
     fetchCustomers();
   }, [fetchCustomers]);
 
-  // Filtrado local en frontend de los 6 campos requeridos
+  // Filtrar antes de paginar mantiene las búsquedas en todo el directorio.
   const filteredCustomers = useMemo(() => {
     return customers.filter((cust) => {
+      if (filterStatus !== 'all' && cust.is_active !== (filterStatus === 'active')) return false;
       // 1. sector
       if (filterSector.trim()) {
         const val = (cust.sector || '').toLowerCase();
@@ -107,11 +130,6 @@ export const CustomersView: React.FC = () => {
         const val = (cust.house || '').toLowerCase();
         if (!val.includes(filterHouse.trim().toLowerCase())) return false;
       }
-      // 4. customer_phone_normalized
-      if (filterPhoneNormalized.trim()) {
-        const val = (cust.customer_phone_normalized || '').toLowerCase();
-        if (!val.includes(filterPhoneNormalized.trim().toLowerCase())) return false;
-      }
       // 5. customer_name
       if (filterName.trim()) {
         const val = (cust.customer_name || '').toLowerCase();
@@ -126,28 +144,31 @@ export const CustomersView: React.FC = () => {
     });
   }, [
     customers,
+    filterStatus,
     filterSector,
     filterBlock,
     filterHouse,
-    filterPhoneNormalized,
     filterName,
     filterLastName,
   ]);
 
+  const activeCount = customers.filter(c => c.is_active).length;
+  const pagination = usePagination(filteredCustomers, JSON.stringify([filterStatus, filterSector, filterBlock, filterHouse, filterName, filterLastName]));
+
   const hasActiveFilters = Boolean(
+    filterStatus !== 'active' ||
     filterSector ||
     filterBlock ||
     filterHouse ||
-    filterPhoneNormalized ||
     filterName ||
     filterLastName
   );
 
   const clearFilters = () => {
+    setFilterStatus('active');
     setFilterSector('');
     setFilterBlock('');
     setFilterHouse('');
-    setFilterPhoneNormalized('');
     setFilterName('');
     setFilterLastName('');
   };
@@ -156,13 +177,16 @@ export const CustomersView: React.FC = () => {
   const handleAddCustomerSubmit = async (formData: CustomerFormData): Promise<boolean> => {
     try {
       const res = await frontendApiClient.createCustomer(formData);
-      if (res && res.success && res.data) {
-        showToast(`Cliente ${formData.customer_name} ${formData.customer_last_name || ''} agregado exitosamente.`);
-        await fetchCustomers();
-        return true;
+      const refreshed = await fetchCustomers();
+      if (refreshed?.some(c => c.customer_id === res.data.customer_id)) {
+        clearFilters();
+        pagination.controls.goTo(1);
+        const state = res.data.is_active ? '' : ' como inactivo';
+        showToast(`Cliente ${res.data.customer_name} ${res.data.customer_last_name || ''} registrado${state}.`);
       } else {
-        throw new Error(res?.error?.message || 'No se pudo crear el cliente.');
+        showToast('El servidor devolvió un ID, pero el cliente no aparece en el directorio. Actualiza antes de volver a crearlo.', 'warning');
       }
+      return true;
     } catch (err: any) {
       showToast(err?.message || 'Error al agregar cliente.', 'error');
       throw err;
@@ -192,7 +216,21 @@ export const CustomersView: React.FC = () => {
     }
   };
 
-  // 3. Manejo de desactivación de cliente (soft PATCH is_active: false)
+  const handleReactivate = async (customer: Customer, row: HTMLElement | null) => {
+    if (reactivatingId || customer.is_active) return;
+    setReactivatingId(customer.customer_id);
+    try {
+      const result = await frontendApiClient.reactivateCustomer(customer.customer_id);
+      if (row?.isConnected) await revealActiveRow(row);
+      setCustomers(prev => prev.map(c => c.customer_id === customer.customer_id ? result.data : c));
+      showToast(`Cliente ${customer.customer_name} reactivado correctamente.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo reactivar el cliente.', 'error');
+    } finally {
+      setReactivatingId(null);
+    }
+  };
+
   const handleOpenDeactivate = (customer: Customer) => {
     setDeactivatingCustomer(customer);
     setIsDeactivateModalOpen(true);
@@ -218,34 +256,46 @@ export const CustomersView: React.FC = () => {
     }
   };
 
+  const renderActions = (cust: Customer, mobile = false) => (
+    <div className={mobile
+      ? 'grid grid-cols-2 gap-2.5 [&>button]:justify-center [&>button]:min-h-11 [&>button]:rounded-xl [&>button]:gap-2 [&_svg]:size-3.5'
+      : 'customer-actions inline-flex items-center gap-1.5 justify-end'}>
+      <button
+        type="button"
+        disabled={reactivatingId === cust.customer_id}
+        onClick={() => handleOpenEdit(cust)}
+        title="Editar cliente"
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#524B43] hover:text-[#9C4A28] bg-white hover:bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg transition-colors cursor-pointer shadow-2xs"
+      >
+        <Edit2 className="w-3 h-3 text-[#9C4A28]" />
+        <span>Editar</span>
+      </button>
+
+      {cust.is_active ? (
+        <button
+          type="button"
+          onClick={() => handleOpenDeactivate(cust)}
+          title="Desactivar cliente"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:text-red-800 bg-red-50/70 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer shadow-2xs"
+        >
+          <UserX className="w-3 h-3 text-red-600" />
+          <span>Desactivar</span>
+        </button>
+      ) : (
+        <button type="button" disabled={!!reactivatingId}
+          onClick={e => handleReactivate(cust, e.currentTarget.closest<HTMLElement>('tr, article'))}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#346546] bg-white hover:bg-emerald-50 border border-[#BFD4C5] rounded-lg cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+          <UserCheck className="size-3.5" />
+          {reactivatingId === cust.customer_id ? 'Reactivando…' : 'Reactivar'}
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200">
-      {/* Toast flotante de feedback */}
-      {feedbackToast && (
-        <div
-          className={`fixed top-20 right-4 z-50 flex items-center gap-3 px-4 py-3 text-white text-xs rounded-xl shadow-xl border animate-in fade-in slide-in-from-top-2 duration-200 ${
-            feedbackToast.type === 'error'
-              ? 'bg-red-950 border-red-700'
-              : 'bg-[#231F1C] border-[#3A342F]'
-          }`}
-        >
-          {feedbackToast.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          )}
-          <span>{feedbackToast.message}</span>
-          <button
-            onClick={() => setFeedbackToast(null)}
-            className="p-1 hover:bg-white/10 rounded-md transition-colors ml-2 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Encabezado Principal */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#231F1C]">
@@ -256,17 +306,20 @@ export const CustomersView: React.FC = () => {
                 <Users className="w-3.5 h-3.5" />
                 <span>
                   {filteredCustomers.length}{' '}
-                  {filteredCustomers.length === 1 ? 'cliente activo' : 'clientes activos'}
+                  {filteredCustomers.length === 1 ? 'cliente' : 'clientes'}
+                  {filterStatus !== 'all' && (
+                    <span className="md:hidden"> {filterStatus === 'active' ? 'activo' : 'inactivo'}{filteredCustomers.length !== 1 && 's'}</span>
+                  )}
                 </span>
               </div>
             )}
           </div>
           <p className="text-xs text-[#7A7269] mt-0.5">
-            Gestión y directorio de clientes activos de KM en Supabase
+            Directorio de clientes activos e inactivos
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex items-center gap-2 md:gap-2.5 max-md:[&>button]:min-h-11 max-md:[&>button]:justify-center max-md:[&>button]:px-2 max-md:[&>button]:gap-1 max-md:[&>button:last-child]:flex-1 max-md:[&>button:first-child]:min-w-11 max-md:[&>button]:text-[11px] min-[380px]:max-md:[&>button]:text-xs">
           {/* Botón refrescar */}
           <button
             onClick={fetchCustomers}
@@ -275,7 +328,7 @@ export const CustomersView: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-[#EAE3D9] bg-white text-[#524B43] hover:bg-[#FAF8F5] transition-colors cursor-pointer shadow-xs disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#7A7269] ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Actualizar</span>
+            <span className="hidden md:inline">Actualizar</span>
           </button>
 
           {/* Toggle de filtros en Mobile */}
@@ -339,7 +392,7 @@ export const CustomersView: React.FC = () => {
         </div>
       )}
 
-      {/* ESTADO 3: VACÍO (0 clientes activos en Supabase) */}
+      {/* ESTADO 3: VACÍO (0 clientes en Supabase) */}
       {!loading && !error && customers.length === 0 && (
         <div className="bg-white border border-[#EAE3D9] rounded-2xl p-12 sm:p-16 text-center space-y-4 shadow-xs animate-in fade-in duration-150">
           <div className="w-12 h-12 rounded-full bg-[#FAF5F0] text-[#9C4A28] border border-[#F3E5D8] flex items-center justify-center mx-auto">
@@ -350,7 +403,7 @@ export const CustomersView: React.FC = () => {
               No hay clientes actualmente
             </h3>
             <p className="text-xs text-[#7A7269] max-w-sm mx-auto mt-1">
-              Actualmente no existen registros de clientes activos en el sistema. Puedes agregar el primer cliente usando el botón a continuación.
+              Actualmente no existen registros de clientes en el sistema. Puedes agregar el primer cliente usando el botón a continuación.
             </p>
           </div>
           <div className="pt-2">
@@ -397,9 +450,17 @@ export const CustomersView: React.FC = () => {
               )}
             </div>
 
-            {/* Cuadrícula de 6 filtros */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-              {/* 1. sector */}
+              <div>
+                <span className="block text-[11px] font-medium text-[#7A7269] mb-1">Estado</span>
+                <Dropdown label="Estado de clientes" value={filterStatus} onChange={setFilterStatus}
+                  options={[
+                    { value: 'active', label: `Activos (${activeCount})` },
+                    { value: 'inactive', label: `Inactivos (${customers.length - activeCount})` },
+                    { value: 'all', label: `Todos (${customers.length})` },
+                  ]} />
+              </div>
+              {/* sector */}
               <div>
                 <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                   Sector
@@ -423,7 +484,7 @@ export const CustomersView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 2. block */}
+              {/* block */}
               <div>
                 <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                   Manzana/Bloque
@@ -447,7 +508,7 @@ export const CustomersView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 3. house */}
+              {/* house */}
               <div>
                 <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                   Villa/Casa
@@ -471,31 +532,7 @@ export const CustomersView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 4. customer_phone_normalized */}
-              <div>
-                <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
-                  Teléfono normalizado
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="Ej. 593958871230"
-                    value={filterPhoneNormalized}
-                    onChange={(e) => setFilterPhoneNormalized(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 text-[#231F1C] font-mono"
-                  />
-                  {filterPhoneNormalized && (
-                    <button
-                      onClick={() => setFilterPhoneNormalized('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7A7269] hover:text-[#231F1C] cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* 5. customer_name */}
+              {/* customer_name */}
               <div>
                 <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                   Nombre
@@ -519,7 +556,7 @@ export const CustomersView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 6. customer_last_name */}
+              {/* customer_last_name */}
               <div>
                 <label className="block text-[11px] font-medium text-[#7A7269] mb-1">
                   Apellido
@@ -575,116 +612,126 @@ export const CustomersView: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="bg-white border border-[#EAE3D9] rounded-2xl shadow-xs overflow-hidden">
-              <div className="overflow-x-auto max-w-full">
+            <div ref={pagination.startRef} className="scroll-mt-24 space-y-3">
+              <div className="grid gap-3 md:hidden">
+                {pagination.rows.map(cust => (
+                  <article key={cust.customer_id} aria-busy={reactivatingId === cust.customer_id}
+                    className={`min-w-0 space-y-4 rounded-2xl border border-[#EAE3D9] bg-white p-4 shadow-xs [overflow-wrap:anywhere] ${cust.is_active
+                      ? '' : 'bg-linear-to-r from-[#eae9e7] to-[#eae9e7] bg-right bg-no-repeat'}`}>
+                    <div className="flex items-start justify-between gap-2 border-b border-[#EAE3D9] pb-3">
+                      <div className="min-w-0">
+                        <h2 className="text-base font-bold leading-snug text-[#231F1C]">
+                          {cust.customer_name} {cust.customer_last_name}
+                        </h2>
+                        <p className="mt-1 font-mono text-[11px] text-[#7A7269]">ID: {cust.customer_id.slice(0, 6)}</p>
+                      </div>
+                      <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${cust.is_active
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : 'border-[#DDD5C7] bg-[#F4F1ED] text-[#655D54]'}`}>
+                        <span className="size-1.5 rounded-full bg-current" />
+                        {cust.is_active ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </div>
+
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm font-medium text-[#231F1C] [&_dt]:mb-0.5 [&_dt]:text-[10px] [&_dt]:font-semibold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-[#746A61]">
+                      <div className="col-span-2">
+                        <dt>Correo</dt>
+                        <dd>{cust.customer_email || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Teléfono</dt>
+                        <dd className="tabular-nums">{cust.customer_phone || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Tel. normalizado</dt>
+                        <dd className="tabular-nums">{cust.customer_phone_normalized || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Sector</dt>
+                        <dd>{cust.sector || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Mz / Villa</dt>
+                        <dd>Mz {cust.block || '—'} · Villa {cust.house || '—'}</dd>
+                      </div>
+                    </dl>
+                    {renderActions(cust, true)}
+                  </article>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto max-w-full bg-white border border-[#EAE3D9] rounded-2xl shadow-xs">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-[#FAF8F5] border-b border-[#EAE3D9] text-[#7A7269] text-[11px] font-semibold uppercase tracking-wider">
-                      <th className="py-3.5 px-4 sticky left-0 bg-[#FAF8F5] z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                      <th className="py-3.5 px-4 md:sticky left-0 bg-[#FAF8F5] z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
                         Cliente
                       </th>
                       <th className="py-3.5 px-4">Correo</th>
                       <th className="py-3.5 px-4">Teléfono</th>
-                      <th className="py-3.5 px-4">Tel. Normalizado</th>
                       <th className="py-3.5 px-4">Sector</th>
                       <th className="py-3.5 px-4">Manzana</th>
                       <th className="py-3.5 px-4">Villa / Casa</th>
                       <th className="py-3.5 px-4">Estado</th>
-                      <th className="py-3.5 px-4 font-mono text-[10px]">ID Cliente</th>
-                      <th className="py-3.5 px-4 text-right sticky right-0 bg-[#FAF8F5] z-10 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                      <th className="py-3.5 px-4 text-right md:sticky right-0 bg-[#FAF8F5] z-10 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)]">
                         Acciones
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EAE3D9]/60">
-                    {filteredCustomers.map((cust) => {
+                    {pagination.rows.map((cust) => {
                       const fullName = `${cust.customer_name} ${cust.customer_last_name || ''}`.trim();
                       return (
                         <tr
                           key={cust.customer_id}
-                          className="hover:bg-[#FAF8F5]/80 transition-colors group"
+                          className={cust.is_active ? 'hover:bg-[#FAF8F5]/80 transition-colors group' : 'customer-inactive'}
+                          aria-busy={reactivatingId === cust.customer_id}
                         >
-                          {/* 1. Nombre Completo (Sticky left) */}
-                          <td className="py-3.5 px-4 sticky left-0 bg-white group-hover:bg-[#FAF8F5] transition-colors z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] whitespace-nowrap">
+                          {/* Nombre Completo (Sticky left) */}
+                          <td className="py-3.5 px-4 md:sticky left-0 bg-white group-hover:bg-[#FAF8F5] transition-colors z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] whitespace-nowrap">
                             <div className="font-semibold text-sm text-[#231F1C]">
                               {fullName}
                             </div>
-                            {cust.customer_code && (
-                              <div className="text-[10px] font-mono text-[#7A7269]">
-                                {cust.customer_code}
-                              </div>
-                            )}
                           </td>
 
-                          {/* 2. Correo electrónico */}
+                          {/* Correo electrónico */}
                           <td className="py-3.5 px-4 font-mono text-[#524B43] whitespace-nowrap">
                             {cust.customer_email || '—'}
                           </td>
 
-                          {/* 3. Teléfono */}
+                          {/* Teléfono */}
                           <td className="py-3.5 px-4 font-mono text-[#231F1C] font-medium whitespace-nowrap">
                             {cust.customer_phone || '—'}
                           </td>
 
-                          {/* 4. Teléfono normalizado */}
-                          <td className="py-3.5 px-4 font-mono text-[#7A7269] whitespace-nowrap">
-                            {cust.customer_phone_normalized || '—'}
-                          </td>
-
-                          {/* 5. Sector */}
+                          {/* Sector */}
                           <td className="py-3.5 px-4 text-[#524B43] whitespace-nowrap">
                             {cust.sector || '—'}
                           </td>
 
-                          {/* 6. Manzana / Bloque */}
+                          {/* Manzana / Bloque */}
                           <td className="py-3.5 px-4 font-mono text-[#524B43] whitespace-nowrap">
                             {cust.block || '—'}
                           </td>
 
-                          {/* 7. Villa / Casa */}
+                          {/* Villa / Casa */}
                           <td className="py-3.5 px-4 font-mono text-[#524B43] whitespace-nowrap">
                             {cust.house || '—'}
                           </td>
 
-                          {/* 8. Estado */}
+                          {/* Estado */}
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                              <span>Activo</span>
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cust.is_active
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-[#F4F1ED] text-[#655D54] border-[#EAE3D9]'}`}>
+                              <span className="size-1.5 rounded-full bg-current" />
+                              {cust.is_active ? 'Activo' : 'Inactivo'}
                             </span>
                           </td>
 
-                          {/* 9. ID Técnico */}
-                          <td
-                            className="py-3.5 px-4 font-mono text-[11px] text-[#A3998E] max-w-[130px] truncate"
-                            title={cust.customer_id}
-                          >
-                            {cust.customer_id.substring(0, 8)}...
-                          </td>
-
-                          {/* 10. Acciones: EDITAR y DESACTIVAR (Sticky right) */}
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#FAF8F5] transition-colors z-10 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)]">
-                            <div className="inline-flex items-center gap-1.5 justify-end">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEdit(cust)}
-                                title="Editar cliente"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#524B43] hover:text-[#9C4A28] bg-white hover:bg-[#FAF8F5] border border-[#DDD5C7] rounded-lg transition-colors cursor-pointer shadow-2xs"
-                              >
-                                <Edit2 className="w-3 h-3 text-[#9C4A28]" />
-                                <span>Editar</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleOpenDeactivate(cust)}
-                                title="Desactivar cliente (soft delete)"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:text-red-800 bg-red-50/70 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer shadow-2xs"
-                              >
-                                <UserX className="w-3 h-3 text-red-600" />
-                                <span>Desactivar</span>
-                              </button>
-                            </div>
+                          {/* Acciones del cliente */}
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap md:sticky right-0 bg-white group-hover:bg-[#FAF8F5] transition-colors z-10 shadow-[-2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                            {renderActions(cust)}
                           </td>
                         </tr>
                       );
@@ -693,16 +740,7 @@ export const CustomersView: React.FC = () => {
                 </table>
               </div>
 
-              {/* Pie de tabla con resumen de registros */}
-              <div className="px-4 py-3 bg-[#FAF8F5] border-t border-[#EAE3D9] flex items-center justify-between text-xs text-[#7A7269]">
-                <span>
-                  Mostrando {filteredCustomers.length} de {customers.length}{' '}
-                  {customers.length === 1 ? 'cliente activo' : 'clientes activos'}
-                </span>
-                <span className="text-[11px] hidden sm:inline text-[#524B43]">
-                  Desplaza horizontalmente para ver todos los campos
-                </span>
-              </div>
+              <Pagination {...pagination.controls} />
             </div>
           )}
         </div>
@@ -732,7 +770,7 @@ export const CustomersView: React.FC = () => {
         title="Desactivar Cliente"
         message={
           deactivatingCustomer
-            ? `¿Estás seguro de que deseas desactivar a ${deactivatingCustomer.customer_name} ${deactivatingCustomer.customer_last_name || ''}? El cliente ya no aparecerá en el listado activo.`
+            ? `¿Estás seguro de que deseas desactivar a ${deactivatingCustomer.customer_name} ${deactivatingCustomer.customer_last_name || ''}? Podrás reactivarlo desde el filtro Inactivos.`
             : ''
         }
         confirmLabel="Desactivar"

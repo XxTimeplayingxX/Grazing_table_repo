@@ -5,6 +5,7 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import kmLogo from '../assets/SVG/km.svg?no-inline';
 import { Lock, Mail, AlertCircle, Loader2 } from 'lucide-react';
 
 export const LoginView: React.FC = () => {
@@ -45,9 +46,7 @@ export const LoginView: React.FC = () => {
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#F2EDE4] border border-[#DDD5C7] shadow-xs mb-4">
-            <span className="font-serif text-2xl font-bold text-[#9C4A28] tracking-tight">KM</span>
-          </div>
+          <img src={kmLogo} alt="KM" width={56} height={56} className="mx-auto mb-4 rounded-2xl shadow-xs" />
           <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#231F1C]">
             GRAZING TABLE
           </h1>

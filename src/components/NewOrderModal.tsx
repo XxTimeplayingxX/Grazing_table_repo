@@ -1,10 +1,13 @@
+import { DatePicker, TimePicker } from './DateTimePicker';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Offer, Customer, CatalogItem } from '../types';
+import { Dropdown } from './Picker';
+import { OrderProducts, ProductSkeleton, priceCents, validLine, needsReason, type OrderLine } from './OrderProducts';
+import React, { useState, useEffect } from 'react';
+import { Customer, CatalogItem } from '../types';
 import { frontendApiClient } from '../services/apiClient';
 import {
   X,
@@ -28,16 +31,14 @@ interface NewOrderModalProps {
   onSuccess: (orderId: string) => void;
 }
 
-const DEFAULT_STATUS_ID = '553b3ecf-5dce-4abc-a586-f90dbe11426d'; // PEDIDO -> Pedido recibido
-
 export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
 }) => {
   // 1. OFERTAS ACTIVAS (Sección 8)
-  const [activeOffers, setActiveOffers] = useState<Offer[]>([]);
-  const [selectedOfferId, setSelectedOfferId] = useState<string>('');
+  const [lines, setLines] = useState<OrderLine[]>([]);
+  const [retry, setRetry] = useState(0);
   const [loadingOffers, setLoadingOffers] = useState<boolean>(true);
   const [offersError, setOffersError] = useState<string | null>(null);
 
@@ -65,12 +66,11 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
   });
 
   // 3. DETALLES DEL PEDIDO (Sección 10)
-  const [quantity, setQuantity] = useState<number>(1);
-  const [notes, setNotes] = useState<string>('');
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
 
   // 4. MÉTODOS DE PAGO Y CATÁLOGO (Sección 11)
   const [paymentMethods, setPaymentMethods] = useState<CatalogItem[]>([]);
-  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<string>('f87358d3-5cb9-4b6f-af76-a1acb684a178'); // Efectivo por defecto
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<string>('');
 
   // 5. CONSENTIMIENTO (Sección 13: Comienza desmarcada en false)
   const [marketingOptIn, setMarketingOptIn] = useState<boolean>(false);
@@ -81,54 +81,38 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
   const [showExitConfirm, setShowExitConfirm] = useState<boolean>(false);
 
   // Carga inicial de ofertas activas y catálogos de pago al abrir el modal
-  const loadInitialData = useCallback(async () => {
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
     setLoadingOffers(true);
     setOffersError(null);
+    Promise.all([
+      frontendApiClient.getOffers({ is_active: true }),
+      frontendApiClient.getCatalogItems('fcdd2a7e-fb91-4b11-8dc3-10b9fae2a300'),
+    ]).then(([offers, payments]) => {
+      if (cancelled) return;
+      if (!offers.success || !payments.success || !payments.data.length) throw new Error();
+      setLines(offers.data.map(offer => {
+        const instant = Date.parse(offer.delivery_at);
+        const local = Number.isFinite(instant) ? new Date(instant - 5 * 3600000).toISOString() : '';
+        return {
+          date: local.slice(0, 10), time: local.slice(11, 16),
+          offer, quantity: offers.data.length === 1 ? 1 : 0, price: Number(offer.unit_price).toFixed(2),
+        };
+      }));
+      setPaymentMethods(payments.data);
+      if (payments.data.length) setSelectedPaymentMethodId(payments.data[0].catalog_item_id);
+    }).catch(() => {
+      if (!cancelled) setOffersError('No se pudieron cargar los datos del pedido.');
+    }).finally(() => {
+      if (!cancelled) setLoadingOffers(false);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, retry]);
 
-    try {
-      // 1. Cargar ofertas activas (GET /offers?is_active=eq.true)
-      const offersRes = await frontendApiClient.getOffers({ is_active: true });
-      if (offersRes && offersRes.success && Array.isArray(offersRes.data) && offersRes.data.length > 0) {
-        setActiveOffers(offersRes.data);
-        setSelectedOfferId(offersRes.data[0].offer_id);
-      } else {
-        // Fallback directo al endpoint /api/offers/active
-        const activeRes = await frontendApiClient.getActiveOffer();
-        if (activeRes && activeRes.success && activeRes.data) {
-          setActiveOffers([activeRes.data]);
-          setSelectedOfferId(activeRes.data.offer_id);
-        } else {
-          setActiveOffers([]);
-        }
-      }
-
-      // 2. Cargar métodos de pago (catalog_type_id: fcdd2a7e-fb91-4b11-8dc3-10b9fae2a300)
-      const paymentsRes = await frontendApiClient.getCatalogItems('fcdd2a7e-fb91-4b11-8dc3-10b9fae2a300');
-      if (paymentsRes && paymentsRes.success && Array.isArray(paymentsRes.data) && paymentsRes.data.length > 0) {
-        setPaymentMethods(paymentsRes.data);
-        setSelectedPaymentMethodId(paymentsRes.data[0].catalog_item_id);
-      }
-    } catch (err: any) {
-      setOffersError(err?.message || 'Error de conexión al cargar datos iniciales.');
-    } finally {
-      setLoadingOffers(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadInitialData();
-    }
-  }, [isOpen, loadInitialData]);
-
-  // Oferta actualmente seleccionada
-  const selectedOffer = useMemo(() => {
-    return activeOffers.find((o) => o.offer_id === selectedOfferId) || activeOffers[0] || null;
-  }, [activeOffers, selectedOfferId]);
-
-  // Precio unitario y total calculados según oferta seleccionada
-  const unitPrice = selectedOffer ? Number(selectedOffer.unit_price || 0) : 0;
-  const totalAmount = Math.round(quantity * unitPrice * 100) / 100;
+  const selected = lines.filter(line => line.quantity > 0);
+  const canSave = !loadingOffers && !offersError && !!selectedPaymentMethodId &&
+    selected.length > 0 && selected.every(line => validLine(line) && line.date && line.time);
 
   // Manejo de búsqueda de cliente por teléfono (Sección 9)
   const handleSearchCustomer = async (phoneToSearch?: string) => {
@@ -229,8 +213,8 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     phoneSearchInput.trim() ||
     foundCustomer ||
     customerNotFoundState ||
-    notes.trim() ||
-    quantity !== 1
+    Object.values(itemNotes).some(note => note.trim()) ||
+    lines.some(line => line.quantity !== (lines.length === 1 ? 1 : 0) || line.price !== Number(line.offer.unit_price).toFixed(2))
   );
 
   const attemptClose = () => {
@@ -260,8 +244,8 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
       house: '',
       is_active: true,
     });
-    setQuantity(1);
-    setNotes('');
+    setLines([]);
+    setItemNotes({});
     setMarketingOptIn(false);
     setSubmitError(null);
     setSubmitting(false);
@@ -291,8 +275,8 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     setSubmitError(null);
 
     // Validación 1: Oferta activa
-    if (!selectedOffer) {
-      setSubmitError('No hay una oferta activa seleccionada.');
+    if (!canSave || submitting) {
+      setSubmitError('Revisa los productos, sus precios y el método previsto.');
       return;
     }
 
@@ -334,24 +318,8 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
           return;
         }
 
-        // 2. Después búscalo por el número de teléfono
-        const searchAfterCreateRes = await frontendApiClient.searchCustomerByPhone(phoneToUse);
-
-        // 3. Al encontrarlo obtienes el customer_id
-        if (
-          searchAfterCreateRes &&
-          searchAfterCreateRes.success &&
-          Array.isArray(searchAfterCreateRes.data) &&
-          searchAfterCreateRes.data.length > 0
-        ) {
-          finalCustomerId = searchAfterCreateRes.data[0].customer_id;
-        } else if (createCustRes.data?.customer_id) {
-          finalCustomerId = createCustRes.data.customer_id;
-        } else {
-          setSubmitError('No se pudo encontrar el cliente recién creado por su número de teléfono.');
-          setSubmitting(false);
-          return;
-        }
+        // Usar el ID confirmado por el alta, incluso si otro cliente comparte el teléfono.
+        finalCustomerId = createCustRes.data.customer_id;
 
         // Limpieza de la variable en memoria donde se guardaba el teléfono para evitar conflictos
         setSearchedPhoneInMemory('');
@@ -371,22 +339,18 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
       return;
     }
 
-    // Validación 3: Cantidad
-    if (quantity < 1) {
-      setSubmitError('La cantidad mínima es 1.');
-      return;
-    }
-
-    // Estructura oficial del payload según sección 7
     const payload = {
-      offer_id: selectedOffer.offer_id,
       customer_id: finalCustomerId,
-      quantity: quantity,
-      unit_price: unitPrice,
-      total_amount: totalAmount,
       payment_method_id: selectedPaymentMethodId,
-      status_id: DEFAULT_STATUS_ID,
-      notes: notes.trim(),
+      items: selected.map(line => ({
+        offer_id: line.offer.offer_id,
+        quantity: line.quantity,
+        delivery_at: `${line.date}T${line.time}:00-05:00`,
+        ...(selected.length > 1 ? { notes: itemNotes[line.offer.offer_id]?.trim() || null } : {}),
+        unit_price: priceCents(line) / 100,
+        ...(needsReason(line) ? { discount_reason: line.reason?.trim() } : {}),
+      })),
+      notes: selected.length === 1 ? itemNotes[selected[0].offer.offer_id]?.trim() || null : null,
       marketing_opt_in: marketingOptIn,
     };
 
@@ -395,16 +359,6 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
     try {
       const response = await frontendApiClient.createOrder(payload);
 
-      if (!response || !response.success || !response.data || !response.data.order_id) {
-        setSubmitError(
-          response?.error?.message ||
-          'No se pudo registrar el pedido en la base de datos. Verifica los datos e intenta nuevamente.'
-        );
-        setSubmitting(false);
-        return;
-      }
-
-      // Éxito confirmado por el servidor y registrado en la base de datos
       const createdOrderId = response.data.order_id;
       resetForm();
       onSuccess(createdOrderId);
@@ -440,9 +394,6 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
                 <h2 className="font-serif font-bold text-lg text-[#231F1C]">
                   Crear Pedido
                 </h2>
-                <span className="text-[11px] text-[#7A7269]">
-                  Integración directa con Supabase · Estado inicial: Pedido recibido
-                </span>
               </div>
             </div>
             <button
@@ -455,7 +406,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
           </div>
 
           {/* Formulario organizado en 4 bloques (Sección 7) */}
-          <form onSubmit={handleSubmitOrder} className="p-6 space-y-6 max-h-[76vh] overflow-y-auto">
+          <form onSubmit={handleSubmitOrder} className="p-3 sm:p-5 space-y-5 max-h-[76vh] overflow-y-auto">
             {submitError && (
               <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2 animate-in fade-in duration-150">
                 <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
@@ -465,71 +416,17 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
               </div>
             )}
 
-            {/* =========================================================================
-                BLOQUE 1: OFERTA (Sección 8)
-                GET /offers?select=offer_id,offer_code,product_name,unit_price,order_cutoff_at,delivery_at,is_active,created_at&is_active=eq.true
-               ========================================================================= */}
-            <div className="p-4 bg-white border border-[#EAE3D9] rounded-2xl space-y-3 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#9C4A28] uppercase tracking-wider">
-                  1. Oferta del Pedido
-                </span>
-                {activeOffers.length > 0 && (
-                  <span className="text-[11px] text-[#7A7269]">
-                    {activeOffers.length} {activeOffers.length === 1 ? 'oferta activa' : 'ofertas activas'}
-                  </span>
-                )}
-              </div>
-
-              {loadingOffers ? (
-                <div className="py-4 text-center text-xs text-[#7A7269] flex items-center justify-center gap-2">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Trayendo ofertas activas...</span>
+            <section aria-busy={loadingOffers} className="p-3 sm:p-4 bg-white border border-[#EAE3D9] rounded-2xl space-y-3 shadow-2xs">
+              <h3 className="text-xs font-bold text-[#9C4A28] uppercase tracking-wider">1. Productos del pedido</h3>
+              {loadingOffers ? <ProductSkeleton /> : offersError ? (
+                <div role="alert" className="text-xs text-red-700">
+                  {offersError}{' '}
+                  <button type="button" className="underline cursor-pointer" onClick={() => setRetry(n => n + 1)}>Reintentar</button>
                 </div>
-              ) : activeOffers.length === 0 ? (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>No hay ofertas activas disponibles. El envío del pedido está bloqueado.</span>
-                </div>
-              ) : activeOffers.length === 1 ? (
-                // Si hay una sola oferta activa, mostrarla seleccionada
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-[#FAF8F5] border border-[#EAE3D9] rounded-xl">
-                  <div>
-                    <h4 className="font-semibold text-sm text-[#231F1C]">
-                      {selectedOffer?.product_name}
-                    </h4>
-                    <p className="text-xs text-[#7A7269]">
-                      {selectedOffer?.offer_code ? `Código: ${selectedOffer.offer_code} · ` : ''}
-                      ID: {selectedOffer?.offer_id}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-mono text-lg font-bold text-[#231F1C] tabular-nums">
-                      ${unitPrice.toFixed(2)}
-                    </span>
-                    <span className="text-[11px] text-[#7A7269] block">Precio unitario fijo</span>
-                  </div>
-                </div>
-              ) : (
-                // Si hay varias ofertas activas, permitir elegir entre las recibidas
-                <div className="space-y-2">
-                  <label className="block text-xs font-medium text-[#524B43]">
-                    Selecciona una oferta activa:
-                  </label>
-                  <select
-                    value={selectedOfferId}
-                    onChange={(e) => setSelectedOfferId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 cursor-pointer"
-                  >
-                    {activeOffers.map((off) => (
-                      <option key={off.offer_id} value={off.offer_id}>
-                        {off.product_name} — ${Number(off.unit_price).toFixed(2)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
+              ) : lines.length ? (
+                <OrderProducts lines={lines} onChange={setLines} disabled={submitting} />
+              ) : <p className="text-sm text-[#74685F]">No hay ofertas activas para crear un pedido.</p>}
+            </section>
 
             {/* =========================================================================
                 BLOQUE 2: BÚSQUEDA Y DATOS DEL CLIENTE (Sección 9)
@@ -824,67 +721,32 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
                 3. Detalles del Pedido
               </span>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-                <div>
-                  <label className="block text-xs font-medium text-[#524B43] mb-1.5">
-                    Cantidad (quantity) *
+              {selected.length === 0 && <p className="text-xs text-[#74685F]">Selecciona un producto para agregar observaciones.</p>}
+              {selected.map(({ offer, date, time, quantity }, index) => (
+                <div key={offer.offer_id} className="space-y-3 border-t border-[#EAE3D9] pt-3 text-xs">
+                  <div className="flex justify-between gap-2"><strong>{offer.product_name}</strong><span>Detalle {index + 1}</span></div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>Fecha de entrega
+                      <DatePicker required label={`Fecha de entrega de ${offer.product_name}`} value={date}
+                        onChange={date => setLines(prev => prev.map(l => l.offer === offer ? { ...l, date } : l))} />
+                    </div>
+                    <div>Hora de entrega
+                      <TimePicker label={`Hora de entrega de ${offer.product_name}`} value={time}
+                        onChange={time => setLines(prev => prev.map(l => l.offer === offer ? { ...l, time } : l))} />
+                    </div>
+                  </div>
+                  <label className="block font-medium text-[#524B43]">Observaciones
+                  <textarea rows={2} placeholder="Ej. 12 en punto, dejar en garita..."
+                    value={itemNotes[offer.offer_id] ?? ''}
+                    onChange={e => setItemNotes({ ...itemNotes, [offer.offer_id]: e.target.value })}
+                    className="mt-1 w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40" />
                   </label>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                      className="w-9 h-9 flex items-center justify-center bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-sm font-bold text-[#524B43] hover:bg-[#F2EDE4] cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <input
-                      type="number"
-                      min="1"
-                      required
-                      value={quantity}
-                      onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                      className="w-20 px-2 py-2 text-center text-sm font-mono font-bold bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(quantity + 1)}
-                      className="w-9 h-9 flex items-center justify-center bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-sm font-bold text-[#524B43] hover:bg-[#F2EDE4] cursor-pointer"
-                    >
-                      +
-                    </button>
+                  <div className="flex justify-between text-[#74685F]">
+                    <span>{quantity} × ${(priceCents(selected[index]) / 100).toFixed(2)}</span>
+                    <strong>Subtotal ${(quantity * priceCents(selected[index]) / 100).toFixed(2)}</strong>
                   </div>
                 </div>
-
-                {/* Resumen de precio y total (valores de lectura) */}
-                <div className="p-3 bg-[#FAF8F5] border border-[#EAE3D9] rounded-xl space-y-1">
-                  <div className="flex justify-between text-xs text-[#7A7269]">
-                    <span>Precio unitario:</span>
-                    <span className="font-mono text-[#231F1C] tabular-nums">${unitPrice.toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between items-baseline pt-1 border-t border-[#F2EDE4]">
-                    <span className="text-xs font-semibold text-[#231F1C]">
-                      Total ({quantity} × ${unitPrice.toFixed(2)}):
-                    </span>
-                    <span className="font-mono text-xl font-bold text-[#9C4A28] tabular-nums">
-                      ${totalAmount.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Observaciones (notes) */}
-              <div>
-                <label className="block text-xs font-medium text-[#524B43] mb-1">
-                  Observaciones (notes)
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Ej. 12 en punto, dejar en garita..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40"
-                />
-              </div>
+              ))}
             </div>
 
             {/* =========================================================================
@@ -899,35 +761,21 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
                 {/* Método de pago */}
                 <div>
                   <label className="block text-xs font-medium text-[#524B43] mb-1">
-                    Método de Pago (payment_method_id) *
+                    Método de pago previsto *
                   </label>
-                  <select
-                    value={selectedPaymentMethodId}
-                    onChange={(e) => setSelectedPaymentMethodId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#DDD5C7] rounded-xl text-[#231F1C] focus:outline-none focus:ring-2 focus:ring-[#9C4A28]/40 cursor-pointer"
-                  >
-                    {paymentMethods.map((pm) => (
-                      <option key={pm.catalog_item_id} value={pm.catalog_item_id}>
-                        {pm.name} ({pm.code})
-                      </option>
-                    ))}
-                  </select>
+                  {loadingOffers ? <div className="h-10 rounded-lg bg-[#EAE3D9] motion-safe:animate-pulse" /> :
+                  <Dropdown label="Método de pago" value={selectedPaymentMethodId} onChange={setSelectedPaymentMethodId}
+                    options={paymentMethods.map(pm => ({ value: pm.catalog_item_id, label: pm.name }))} />}
                 </div>
 
                 {/* Estado inicial de lectura (Sección 12) */}
                 <div>
                   <label className="block text-xs font-medium text-[#524B43] mb-1">
-                    Estado Inicial del Pedido (status_id)
+                    Estado inicial por producto
                   </label>
                   <div className="px-3 py-2 text-xs bg-[#F2EDE4]/50 border border-[#DDD5C7] rounded-xl text-[#231F1C] font-semibold flex items-center justify-between">
-                    <span>Pedido recibido</span>
-                    <span className="text-[10px] font-mono text-[#7A7269]">
-                      553b3ecf...
-                    </span>
+                    <span>PEDIDO</span>
                   </div>
-                  <span className="text-[10px] text-[#7A7269] block mt-0.5">
-                    Valor fijo según especificación técnica.
-                  </span>
                 </div>
               </div>
 
@@ -959,7 +807,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={submitting || activeOffers.length === 0}
+                disabled={submitting || !canSave}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#9C4A28] rounded-xl hover:bg-[#853E20] transition-colors cursor-pointer shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {submitting ? (
@@ -1034,7 +882,7 @@ export const NewOrderModalContent: React.FC<NewOrderModalProps> = ({
 export const NewOrderModal: React.FC<NewOrderModalProps> = (props) => {
   return (
     <ErrorBoundary fallbackTitle="Error en el modal de Nuevo Pedido">
-      <NewOrderModalContent {...props} />
+      {props.isOpen && <NewOrderModalContent {...props} />}
     </ErrorBoundary>
   );
 };
